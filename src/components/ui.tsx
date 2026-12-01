@@ -1,6 +1,4 @@
 import {
-  Children,
-  isValidElement,
   type ButtonHTMLAttributes,
   type CSSProperties,
   type InputHTMLAttributes,
@@ -13,6 +11,7 @@ import { CategoryIcon } from './categoryIcons'
 import { formatINR } from '../domain/money'
 import { cx } from '../lib/cx'
 import { ChevronLeftIcon } from './icons'
+import { selectedLabel, useSelectMenu } from './SelectMenu'
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
@@ -125,21 +124,35 @@ export function TextArea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
   return <textarea className={cx(inputClass, 'min-h-20', className)} {...props} />
 }
 
-export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cx(inputClass, 'h-10 appearance-none', className)} {...props} />
+export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  const { props: menuProps, menu } = useSelectMenu(children, props)
+  return (
+    <>
+      <select
+        className={cx(inputClass, 'h-10 appearance-none', className)}
+        {...props}
+        {...menuProps}
+      >
+        {children}
+      </select>
+      {menu}
+    </>
+  )
 }
 
 export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  className,
 }: {
   value: T
   options: readonly { value: T; label: string }[]
   onChange: (value: T) => void
+  className?: string
 }) {
   return (
-    <div className="flex rounded-lg bg-surface-2 p-0.5" role="radiogroup">
+    <div className={cx('flex rounded-lg bg-surface-2 p-0.5', className)} role="radiogroup">
       {options.map((o) => (
         <button
           key={o.value}
@@ -148,7 +161,7 @@ export function Segmented<T extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-8 flex-1 rounded-md text-[14px] font-medium transition-colors',
+            'h-8 flex-1 rounded-md px-3 text-[14px] font-medium whitespace-nowrap transition-colors',
             o.value === value ? 'bg-surface text-text shadow-sm' : 'text-muted',
           )}
         >
@@ -202,38 +215,10 @@ export function Loading() {
   return <div className="py-16 text-center text-[15px] text-muted">Loading…</div>
 }
 
-const textOf = (node: ReactNode): string =>
-  Children.toArray(node)
-    .map((c) =>
-      typeof c === 'string' || typeof c === 'number'
-        ? String(c)
-        : isValidElement(c)
-          ? textOf((c.props as { children?: ReactNode }).children)
-          : '',
-    )
-    .join('')
-
-/** The visible text of the <option> whose value is selected, looking inside <optgroup>s. */
-function selectedLabel(children: ReactNode, value: unknown): string | undefined {
-  let found: string | undefined
-  Children.forEach(children, (child) => {
-    if (found !== undefined || !isValidElement(child)) return
-    const props = child.props as { value?: unknown; children?: ReactNode }
-    if (child.type === 'option') {
-      if (String(props.value ?? textOf(props.children)) === String(value ?? '')) {
-        found = textOf(props.children)
-      }
-    } else if (props.children) {
-      found = selectedLabel(props.children, value)
-    }
-  })
-  return found
-}
-
 /**
  * A dropdown that is only as wide as the option you picked, instead of as wide as its longest
  * option. A real <select> sits invisibly on top of the label, so it stays accessible and still
- * opens the native picker on a phone.
+ * opens the native picker on a phone; a Mac or PC gets the app's own menu.
  */
 export function FitSelect({
   className,
@@ -241,6 +226,7 @@ export function FitSelect({
   children,
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement> & { style?: CSSProperties }) {
+  const { props: menuProps, menu } = useSelectMenu(children, props)
   return (
     <span
       style={style}
@@ -264,9 +250,14 @@ export function FitSelect({
       >
         <path d="m2 3.5 3 3 3-3" />
       </svg>
-      <select {...props} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+      <select
+        {...props}
+        {...menuProps}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      >
         {children}
       </select>
+      {menu}
     </span>
   )
 }

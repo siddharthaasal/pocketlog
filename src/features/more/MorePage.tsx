@@ -1,10 +1,4 @@
-import {
-  AccountsIcon,
-  BudgetsIcon,
-  MicIcon,
-  ReconcileIcon,
-  SettingsIcon,
-} from '../../components/icons'
+import { AccountsIcon, SettingsIcon } from '../../components/icons'
 import { Card, PageHeader } from '../../components/ui'
 import { useAccounts } from '../../data/hooks'
 import { SettingsRow } from '../settings/SettingsList'
@@ -25,13 +19,6 @@ export function MorePage() {
           title="Accounts"
           detail={accounts ? accounts.filter((a) => !a.archived).length : ''}
         />
-        <SettingsRow href="/budgets" leading={icon(BudgetsIcon)} title="Budgets" />
-        <SettingsRow
-          href="/reconcile"
-          leading={icon(ReconcileIcon)}
-          title="Reconcile bank statement"
-        />
-        <SettingsRow href="/inbox" leading={icon(MicIcon)} title="Siri inbox" />
         <SettingsRow href="/settings" leading={icon(SettingsIcon)} title="Settings" />
       </Card>
     </>

@@ -2,34 +2,31 @@ import type { ReactNode } from 'react'
 import { Link, useLocation } from 'wouter'
 import {
   AccountsIcon,
-  BudgetsIcon,
-  ChartIcon,
   HomeIcon,
   ListIcon,
   MoreIcon,
+  PlanIcon,
   PlusIcon,
-  ReconcileIcon,
   SettingsIcon,
   WealthIcon,
 } from '../components/icons'
 import { cx } from '../lib/cx'
 import { UpdatePrompt } from './UpdatePrompt'
 
+// Analytics is switched off until there are a few months of data to look at.
 const NAV = [
   { href: '/', label: 'Home', icon: HomeIcon },
   { href: '/transactions', label: 'Transactions', icon: ListIcon },
   { href: '/accounts', label: 'Accounts', icon: AccountsIcon },
-  { href: '/budgets', label: 'Budgets', icon: BudgetsIcon },
-  { href: '/analytics', label: 'Analytics', icon: ChartIcon },
+  { href: '/plan', label: 'Plan', icon: PlanIcon },
   { href: '/wealth', label: 'Wealth', icon: WealthIcon },
-  { href: '/reconcile', label: 'Reconcile', icon: ReconcileIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ] as const
 
 /** Pages the phone's tab bar has no room for; its More tab lists them. */
-const MORE_PAGES = ['/accounts', '/budgets', '/reconcile', '/settings', '/inbox', '/more']
+const MORE_PAGES = ['/accounts', '/settings', '/more']
 
-/** Five items and the add button fit a phone's tab bar. */
+/** Four items, the add button and More fit a phone's tab bar. */
 const MOBILE_NAV = [
   ...NAV.filter((item) => !MORE_PAGES.includes(item.href)),
   { href: '/more', label: 'More', icon: MoreIcon },
@@ -44,6 +41,16 @@ function tabActive(location: string, href: string) {
 
 function isActive(location: string, href: string) {
   return href === '/' ? location === '/' : location.startsWith(href)
+}
+
+/** Wide tables (Reconcile, Wealth, Plan) and Home's cards get more room than forms and lists. */
+function mainWidth(location: string) {
+  if (location.startsWith('/wealth') || location.startsWith('/plan')) return 'max-w-6xl md:px-5'
+  if (['/transactions', '/transactions/inbox', '/transactions/reconcile'].includes(location))
+    return 'max-w-6xl md:px-5'
+  if (location === '/') return 'max-w-6xl md:px-5'
+  if (location === '/accounts') return 'max-w-5xl md:px-6'
+  return 'max-w-3xl md:px-8'
 }
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -84,11 +91,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <main
         className={cx(
           'mx-auto w-full min-w-0 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] md:pt-8 md:pb-12',
-          location.startsWith('/reconcile') || location.startsWith('/wealth')
-            ? 'max-w-6xl md:px-5'
-            : location === '/transactions' || location === '/accounts'
-              ? 'max-w-5xl md:px-6'
-              : 'max-w-3xl md:px-8',
+          mainWidth(location),
         )}
       >
         {children}

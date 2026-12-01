@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link } from 'wouter'
 import { CategoryIcon } from '../../components/categoryIcons'
 import { TransferIcon } from '../../components/icons'
@@ -323,53 +322,45 @@ export function ExtraList({
   )
 }
 
+/** Statement rows skipped as bank noise (interest, charges, payees you chose to ignore). */
 export function IgnoredList({ ignored }: { ignored: (StatementRow & { accountId: string })[] }) {
-  const [open, setOpen] = useState(false)
+  if (ignored.length === 0) {
+    return <p className="px-1 text-[14px] text-muted">Nothing ignored in this file.</p>
+  }
   return (
-    <div className="space-y-2">
-      <button
-        type="button"
-        className="px-1 text-[13px] text-muted underline"
-        onClick={() => setOpen((o) => !o)}
-      >
-        {open ? 'Hide' : 'Show'} {ignored.length} ignored rows
-      </button>
-      {open && (
-        <Table minWidth={560}>
-          <thead>
-            <tr>
-              <Th className="w-24" icon={<CalendarGlyph />}>
-                Date
-              </Th>
-              <Th icon={<TextGlyph />}>Name</Th>
-              <Th className="w-32" icon={<NumberGlyph />}>
-                Amount
-              </Th>
-              <Th className="w-36" />
-            </tr>
-          </thead>
-          <tbody>
-            {ignored.map((r) => (
-              <Tr key={r.key}>
-                <Td className="text-muted">{formatShortDate(r.date)}</Td>
-                <Td className="max-w-0">
-                  <span title={r.narration}>{extractPayee(r.narration)}</span>
-                </Td>
-                <Td className={num}>
-                  <Money paise={r.direction === 'out' ? -r.amount : r.amount} />
-                </Td>
-                <Td className="text-right">
-                  <SmallButton
-                    onClick={() => void removeIgnoredPayee(payeeKey(extractPayee(r.narration)))}
-                  >
-                    Stop ignoring
-                  </SmallButton>
-                </Td>
-              </Tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
-    </div>
+    <Table minWidth={560}>
+      <thead>
+        <tr>
+          <Th className="w-24" icon={<CalendarGlyph />}>
+            Date
+          </Th>
+          <Th icon={<TextGlyph />}>Name</Th>
+          <Th className="w-32" icon={<NumberGlyph />}>
+            Amount
+          </Th>
+          <Th className="w-36" />
+        </tr>
+      </thead>
+      <tbody>
+        {ignored.map((r) => (
+          <Tr key={r.key}>
+            <Td className="text-muted">{formatShortDate(r.date)}</Td>
+            <Td className="max-w-0">
+              <span title={r.narration}>{extractPayee(r.narration)}</span>
+            </Td>
+            <Td className={num}>
+              <Money paise={r.direction === 'out' ? -r.amount : r.amount} />
+            </Td>
+            <Td className="text-right">
+              <SmallButton
+                onClick={() => void removeIgnoredPayee(payeeKey(extractPayee(r.narration)))}
+              >
+                Stop ignoring
+              </SmallButton>
+            </Td>
+          </Tr>
+        ))}
+      </tbody>
+    </Table>
   )
 }

@@ -31,7 +31,6 @@ import {
   ASSET_BUCKETS,
   BUCKET_LABELS,
   LIABILITY_BUCKETS,
-  changeOver,
   computeLines,
   emptyLines,
   savingsRate,
@@ -42,11 +41,12 @@ import {
 } from '../../domain/networth'
 import { NET_WORTH_BUCKETS, type NetWorthBucket } from '../../domain/types'
 import { cx } from '../../lib/cx'
-import { currentMonth, formatMonth } from '../../lib/dates'
-import { MonthSwitcher } from '../shared/MonthSwitcher'
+import { formatMonth, shiftMonth } from '../../lib/dates'
 import { useMonthParam } from '../shared/useMonthParam'
 import { NetWorthChart } from './NetWorthChart'
-import { Stat, WealthShell, percent } from './WealthShell'
+import { AreaShell } from '../shared/AreaShell'
+import { WEALTH_AREA } from '../shared/areas'
+import { StatStrip, percent } from '../shared/StatStrip'
 
 const tone = (n: number) => (n > 0 ? 'text-positive' : n < 0 ? 'text-negative' : undefined)
 
@@ -62,6 +62,18 @@ export function NetWorthPage() {
   const [month, setMonth] = useMonthParam()
 
   const rows = useMemo(() => (snapshots ? snapshotRows(snapshots) : []), [snapshots])
+  const sources = useMemo(
+    () =>
+      accounts && transactions && holdings && valuations && loans && loanBalances
+        ? { accounts, transactions, holdings, valuations, loans, loanBalances }
+        : null,
+    [accounts, transactions, holdings, valuations, loans, loanBalances],
+  )
+  // An open month shows what PocketLog works out so far; a closed one shows what was kept.
+  const estimate = useMemo(
+    () => (sources ? summarizeLines(computeLines(month, sources).lines) : null),
+    [month, sources],
+  )
 
   if (
     !accounts ||
@@ -74,65 +86,78 @@ export function NetWorthPage() {
     investedBefore === undefined
   ) {
     return (
-      <WealthShell>
+      <AreaShell area={WEALTH_AREA}>
         <Loading />
-      </WealthShell>
+      </AreaShell>
     )
   }
 
-  const latest = rows[rows.length - 1]
-  const rate = savingsRate(transactions, currentMonth(), 12)
-  const yearChange = changeOver(rows, 12)
+  const closed = rows.find((r) => r.month === month)
+  const worth = closed?.summary.netWorth ?? estimate?.netWorth ?? 0
+  const worthIn = (m: string) => rows.find((r) => r.month === m)?.summary.netWorth
+  const before = worthIn(shiftMonth(month, -1))
+  const yearBack = worthIn(shiftMonth(month, -12))
+  const change = before === undefined ? null : worth - before
+  const yearChange = yearBack === undefined ? null : worth - yearBack
+  const rate = savingsRate(transactions, month, 12)
   const existing = snapshots.find((s) => s.month === month)
+  const monthName = formatMonth(month).split(' ')[0] ?? ''
 
   return (
-    <WealthShell>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Net worth" hint={latest ? formatMonth(latest.month) : 'No month closed yet'}>
-          {latest ? <Money paise={latest.summary.netWorth} /> : '-'}
-        </Stat>
-        <Stat label="Change this month">
-          {latest?.change == null ? (
-            '-'
-          ) : (
-            <Money paise={latest.change} signed className={tone(latest.change)} />
-          )}
-        </Stat>
-        <Stat
-          label="Change in 12 months"
-          hint={yearChange === null ? 'Needs a month a year back' : undefined}
-        >
-          {yearChange === null ? (
-            '-'
-          ) : (
-            <Money paise={yearChange} signed className={tone(yearChange)} />
-          )}
-        </Stat>
-        <Stat
-          label="Savings rate"
-          hint={
-            rate.months > 0 ? `Over ${rate.months} month${rate.months === 1 ? '' : 's'}` : undefined
-          }
-        >
-          {rate.rate === null
-            ? '-'
-            : rate.rate < -1
-              ? 'Below −100%'
-              : percent(rate.rate * 100, 0).replace('+', '')}
-        </Stat>
-      </div>
+    <AreaShell area={WEALTH_AREA} month={month} onMonth={setMonth}>
+      <StatStrip
+        lead={{
+          label: 'Net worth',
+          value: <Money paise={worth} />,
+          hint: closed
+            ? `${monthName} is closed`
+            : `Worked out so far. Close ${monthName} below to keep it.`,
+        }}
+        items={[
+          {
+            label: `${monthName.slice(0, 3)} change`,
+            value: change === null ? '-' : <Money paise={change} signed className={tone(change)} />,
+            hint: change === null ? 'Last month not closed' : undefined,
+          },
+          {
+            label: '12-month change',
+            value:
+              yearChange === null ? (
+                '-'
+              ) : (
+                <Money paise={yearChange} signed className={tone(yearChange)} />
+              ),
+            hint: yearChange === null ? 'Needs a year' : undefined,
+            title: yearChange === null ? 'Needs the same month a year back closed' : undefined,
+          },
+          {
+            label: 'Savings rate',
+            value:
+              rate.rate === null
+                ? '-'
+                : rate.rate < -1
+                  ? 'Below −100%'
+                  : percent(rate.rate * 100, 0).replace('+', ''),
+            hint:
+              rate.months > 0
+                ? `Over ${rate.months} month${rate.months === 1 ? '' : 's'}`
+                : undefined,
+          },
+        ]}
+      />
 
       {rows.length > 0 && <NetWorthChart rows={rows} />}
 
       <section className="space-y-3">
         <div className="px-1">
-          <h2 className="text-[17px] font-semibold tracking-tight">Close a month</h2>
+          <h2 className="text-[17px] font-semibold tracking-tight">
+            {existing ? `${monthName} figures` : `Close ${monthName}`}
+          </h2>
           <p className="text-[13px] text-muted">
             PocketLog fills in what it knows. Check the rest, then close the month to keep a copy
             that later edits won’t change.
           </p>
         </div>
-        <MonthSwitcher month={month} onChange={setMonth} as="h2" />
         <CloseMonthForm
           key={`${month}-${existing?.updatedAt ?? 'open'}`}
           month={month}
@@ -148,7 +173,7 @@ export function NetWorthPage() {
       ) : (
         <History rows={rows} onOpen={setMonth} />
       )}
-    </WealthShell>
+    </AreaShell>
   )
 }
 

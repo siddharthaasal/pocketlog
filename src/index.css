@@ -118,3 +118,11 @@ select,
 textarea {
   font-size: 16px;
 }
+
+/* Rows that scroll sideways, like the sub-tabs on a phone, without a visible scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
