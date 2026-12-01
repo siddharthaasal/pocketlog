@@ -35,7 +35,10 @@ import {
 } from '../../domain/types'
 import { cx } from '../../lib/cx'
 import { formatShortDate, todayISO } from '../../lib/dates'
-import { Stat, WealthShell } from './WealthShell'
+import { AreaShell } from '../shared/AreaShell'
+import { PLAN_AREA } from '../shared/areas'
+import { StatStrip } from '../shared/StatStrip'
+import { RecurringTabs } from './RecurringTabs'
 
 const STATUS_LABELS: Record<SubscriptionStatus, string> = {
   active: 'Active',
@@ -70,9 +73,9 @@ export function SubscriptionsPage() {
 
   if (!subscriptions || !accounts || !transactions) {
     return (
-      <WealthShell>
+      <AreaShell area={PLAN_AREA}>
         <Loading />
-      </WealthShell>
+      </AreaShell>
     )
   }
   const totals = recurringTotals(subscriptions)
@@ -82,37 +85,37 @@ export function SubscriptionsPage() {
   const accountName = (id: string | undefined) => accounts.find((a) => a.id === id)?.name ?? '-'
 
   return (
-    <WealthShell
+    <AreaShell
+      area={PLAN_AREA}
       action={
         <Link
-          href="/wealth/subscriptions/new"
+          href="/plan/subscriptions/new"
           className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-[14px] font-medium text-accent-fg hover:opacity-90"
         >
           Add subscription
         </Link>
       }
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Per month">
-          <Money paise={totals.perMonth} />
-        </Stat>
-        <Stat label="Per year">
-          <Money paise={totals.perYear} />
-        </Stat>
-        <Stat
-          label="Marked to cancel"
-          hint={
-            totals.cancelPerMonth > 0
-              ? `Saves ${formatPerYear(totals.cancelPerMonth * 12)} a year`
-              : undefined
-          }
-        >
-          <Money paise={totals.cancelPerMonth} />
-        </Stat>
-        <Stat label="Next renewal" hint={next ? next.service : undefined}>
-          {next ? formatShortDate(next.nextRenewal!) : '-'}
-        </Stat>
-      </div>
+      <RecurringTabs />
+      <StatStrip
+        lead={{ label: 'Per month', value: <Money paise={totals.perMonth} /> }}
+        items={[
+          { label: 'Per year', value: <Money paise={totals.perYear} /> },
+          {
+            label: 'Marked to cancel',
+            value: <Money paise={totals.cancelPerMonth} />,
+            hint:
+              totals.cancelPerMonth > 0
+                ? `Saves ${formatPerYear(totals.cancelPerMonth * 12)} a year`
+                : undefined,
+          },
+          {
+            label: 'Next renewal',
+            value: next ? formatShortDate(next.nextRenewal!) : '-',
+            hint: next?.service,
+          },
+        ]}
+      />
 
       {suggestions.length > 0 && (
         <section className="space-y-2">
@@ -172,7 +175,7 @@ export function SubscriptionsPage() {
         suggestions.length === 0 && (
           <EmptyState title="No subscriptions yet.">
             <Link
-              href="/wealth/subscriptions/new"
+              href="/plan/subscriptions/new"
               className="inline-flex h-10 items-center rounded-lg bg-accent px-5 text-[14.5px] font-medium text-accent-fg"
             >
               Add a subscription
@@ -212,7 +215,7 @@ export function SubscriptionsPage() {
           </thead>
           <tbody>
             {subscriptions.map((s) => (
-              <Tr key={s.id} onClick={() => navigate(`/wealth/subscriptions/${s.id}`)}>
+              <Tr key={s.id} onClick={() => navigate(`/plan/subscriptions/${s.id}`)}>
                 <Td
                   className={cx('max-w-0', s.status === 'cancelled' && 'text-muted line-through')}
                 >
@@ -256,7 +259,7 @@ export function SubscriptionsPage() {
           </tbody>
         </Table>
       )}
-    </WealthShell>
+    </AreaShell>
   )
 }
 

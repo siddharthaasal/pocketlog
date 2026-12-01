@@ -18,7 +18,10 @@ import { perYear, renewalState, type RenewalState } from '../../domain/recurring
 import { BILLING_LABELS, POLICY_KIND_LABELS } from '../../domain/types'
 import { cx } from '../../lib/cx'
 import { formatShortDate, todayISO } from '../../lib/dates'
-import { Stat, WealthShell } from './WealthShell'
+import { AreaShell } from '../shared/AreaShell'
+import { PLAN_AREA } from '../shared/areas'
+import { StatStrip } from '../shared/StatStrip'
+import { RecurringTabs } from './RecurringTabs'
 
 const STATE_TAG: Record<RenewalState, { label: string; color: string } | null> = {
   overdue: { label: 'Overdue', color: '#e03131' },
@@ -34,9 +37,9 @@ export function InsurancePage() {
 
   if (!policies) {
     return (
-      <WealthShell>
+      <AreaShell area={PLAN_AREA}>
         <Loading />
-      </WealthShell>
+      </AreaShell>
     )
   }
   const active = policies.filter((p) => p.status === 'active')
@@ -48,35 +51,35 @@ export function InsurancePage() {
     .sort((a, b) => a.renewalDate!.localeCompare(b.renewalDate!))[0]
 
   return (
-    <WealthShell
+    <AreaShell
+      area={PLAN_AREA}
       action={
         <Link
-          href="/wealth/insurance/new"
+          href="/plan/insurance/new"
           className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-[14px] font-medium text-accent-fg hover:opacity-90"
         >
           Add policy
         </Link>
       }
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Premiums a year">
-          <Money paise={premiums} />
-        </Stat>
-        <Stat label="Life cover">
-          <Money paise={cover(['term'])} />
-        </Stat>
-        <Stat label="Health cover">
-          <Money paise={cover(['health'])} />
-        </Stat>
-        <Stat label="Next renewal" hint={next?.name}>
-          {next?.renewalDate ? formatShortDate(next.renewalDate) : '-'}
-        </Stat>
-      </div>
+      <RecurringTabs />
+      <StatStrip
+        lead={{ label: 'Premiums a year', value: <Money paise={premiums} /> }}
+        items={[
+          { label: 'Life cover', value: <Money paise={cover(['term'])} /> },
+          { label: 'Health cover', value: <Money paise={cover(['health'])} /> },
+          {
+            label: 'Next renewal',
+            value: next?.renewalDate ? formatShortDate(next.renewalDate) : '-',
+            hint: next?.name,
+          },
+        ]}
+      />
 
       {policies.length === 0 ? (
         <EmptyState title="No policies yet.">
           <Link
-            href="/wealth/insurance/new"
+            href="/plan/insurance/new"
             className="inline-flex h-10 items-center rounded-lg bg-accent px-5 text-[14.5px] font-medium text-accent-fg"
           >
             Add a policy
@@ -113,7 +116,7 @@ export function InsurancePage() {
               const state = p.status === 'active' ? renewalState(p.renewalDate, today) : 'none'
               const tag = STATE_TAG[state]
               return (
-                <Tr key={p.id} onClick={() => navigate(`/wealth/insurance/${p.id}`)}>
+                <Tr key={p.id} onClick={() => navigate(`/plan/insurance/${p.id}`)}>
                   <Td className={cx('max-w-0', p.status !== 'active' && 'text-muted')}>
                     {p.name}
                     {p.status !== 'active' && (
@@ -154,6 +157,6 @@ export function InsurancePage() {
           </tbody>
         </Table>
       )}
-    </WealthShell>
+    </AreaShell>
   )
 }

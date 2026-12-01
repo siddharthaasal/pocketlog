@@ -5,7 +5,6 @@ import {
   CellInput,
   NumberGlyph,
   SelectGlyph,
-  SmallButton,
   Table,
   Tag,
   TagSelect,
@@ -22,22 +21,17 @@ import {
   useHoldings,
   useValuations,
 } from '../../data/hooks'
-import { saveAllocation, saveValuations, setHoldingGroup } from '../../data/investments'
+import { saveValuations, setHoldingGroup } from '../../data/investments'
 import {
   allocation,
-  allocationProblem,
   contributedThrough,
   growthInMonth,
   holdingCashFlows,
   holdingRows,
   investedInMonth,
-  groupTargetsTotal,
   latestValuations,
-  parsePercentBps,
   totalRows,
   xirr,
-  type AllocationRow,
-  type GroupDraft,
   type HoldingRow,
 } from '../../domain/investments'
 import { paiseToInput, parseRupees } from '../../domain/money'
@@ -50,9 +44,11 @@ import {
 } from '../../domain/types'
 import { cx } from '../../lib/cx'
 import { formatMonth } from '../../lib/dates'
-import { MonthSwitcher } from '../shared/MonthSwitcher'
 import { useMonthParam } from '../shared/useMonthParam'
-import { Stat, WealthShell, bpsText, percent } from './WealthShell'
+import { AreaShell } from '../shared/AreaShell'
+import { WEALTH_AREA } from '../shared/areas'
+import { StatStrip, percent } from '../shared/StatStrip'
+import { ChevronRightIcon } from '../../components/icons'
 
 const gainClass = (n: number) => (n > 0 ? 'text-positive' : n < 0 ? 'text-negative' : undefined)
 
@@ -73,9 +69,9 @@ export function InvestmentsPage() {
 
   if (!holdings || !valuations || !transactions || !accounts || !groups) {
     return (
-      <WealthShell>
+      <AreaShell area={WEALTH_AREA}>
         <Loading />
-      </WealthShell>
+      </AreaShell>
     )
   }
 
@@ -87,7 +83,10 @@ export function InvestmentsPage() {
   const archivedCount = rows.length - active.length
 
   return (
-    <WealthShell
+    <AreaShell
+      area={WEALTH_AREA}
+      month={month}
+      onMonth={setMonth}
       action={
         <div className="flex gap-2">
           <Link
@@ -106,29 +105,27 @@ export function InvestmentsPage() {
         </div>
       }
     >
-      <MonthSwitcher month={month} onChange={setMonth} as="h2" />
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Invested">
-          <Money paise={totals.invested} />
-        </Stat>
-        <Stat label="Worth now">
-          <Money paise={totals.value} />
-        </Stat>
-        <Stat label="Gain" hint={percent(totals.gainPct)}>
-          <Money paise={totals.gain} signed className={gainClass(totals.gain)} />
-        </Stat>
-        <Stat
-          label={`Growth in ${formatMonth(month).split(' ')[0]}`}
-          hint={
-            growth === null
-              ? 'Needs values for this and last month'
-              : `After ${formatMoneyShort(putIn)} put in`
-          }
-        >
-          {growth === null ? '-' : <Money paise={growth} signed className={gainClass(growth)} />}
-        </Stat>
-      </div>
+      <StatStrip
+        lead={{ label: 'Worth now', value: <Money paise={totals.value} /> }}
+        items={[
+          { label: 'Invested', value: <Money paise={totals.invested} /> },
+          {
+            label: 'Gain',
+            value: <Money paise={totals.gain} signed className={gainClass(totals.gain)} />,
+            hint: percent(totals.gainPct),
+          },
+          {
+            label: `Growth in ${formatMonth(month).slice(0, 3)}`,
+            value:
+              growth === null ? '-' : <Money paise={growth} signed className={gainClass(growth)} />,
+            hint: growth === null ? 'Needs two months' : `${formatMoneyShort(putIn)} put in`,
+            title:
+              growth === null
+                ? 'Needs values for this month and the month before'
+                : 'Change in value this month, less what you put in',
+          },
+        ]}
+      />
 
       {holdings.length === 0 ? (
         <EmptyState title="No holdings yet.">
@@ -160,8 +157,8 @@ export function InvestmentsPage() {
         </button>
       )}
 
-      <AllocationSection rows={active} groups={groups} />
-    </WealthShell>
+      <AllocationLink rows={active} groups={groups} />
+    </AreaShell>
   )
 }
 
@@ -376,258 +373,26 @@ function HoldingsTable({
   )
 }
 
-interface DraftRow {
-  /** Stable React key; new rows get one before they have an id. */
-  key: string
-  id?: string
-  name: string
-  target: string
-}
-
-let draftKey = 0
-const newDraftKey = () => `new-${++draftKey}`
-
-function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: AllocationGroup[] }) {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState<DraftRow[]>([])
-  const [error, setError] = useState('')
-  const { rows: mix, total } = allocation(rows, groups)
-  const byId = new Map(mix.filter((r) => r.group).map((r) => [r.group!.id, r]))
-  const ungrouped = mix.find((r) => r.group === null)
-  const emergency = rows.filter((r) => r.holding.emergency && r.value > 0)
-
-  const drafts = (): GroupDraft[] | null => {
-    const out: GroupDraft[] = []
-    for (const d of draft) {
-      const target = parsePercentBps(d.target)
-      if (target === null) return null
-      out.push({ ...(d.id && { id: d.id }), name: d.name.trim(), target })
-    }
-    return out
-  }
-  const current = drafts()
-  const draftTotal = current?.reduce((sum, d) => sum + d.target, 0) ?? null
-
-  function startEditing() {
-    setDraft(
-      groups.map((g) => ({ key: g.id, id: g.id, name: g.name, target: String(g.target / 100) })),
-    )
-    setError('')
-    setEditing(true)
-  }
-
-  async function save() {
-    const next = drafts()
-    if (!next) return setError('Enter each target as a percent from 0 to 100, like 60 or 12.5.')
-    const problem = allocationProblem(next)
-    if (problem) return setError(problem)
-    await saveAllocation(next)
-    setEditing(false)
-  }
-
-  const change = (key: string, field: 'name' | 'target', value: string) =>
-    setDraft((rows) => rows.map((r) => (r.key === key ? { ...r, [field]: value } : r)))
-
-  const figures = (r: AllocationRow | undefined) => (
-    <>
-      <Td className="text-right">
-        <Money paise={r?.value ?? 0} />
-      </Td>
-      <Td className="text-right">{bpsText(r?.actualBps ?? null)}</Td>
-      <Td className="text-right">
-        {r?.gapBps === null || r?.gapBps === undefined
-          ? '-'
-          : `${r.gapBps > 0 ? '+' : r.gapBps < 0 ? '−' : ''}${bpsText(Math.abs(r.gapBps))}`}
-      </Td>
-    </>
-  )
-
+/** Allocation lives in Plan now; this keeps whether the mix is off target one tap away. */
+function AllocationLink({ rows, groups }: { rows: HoldingRow[]; groups: AllocationGroup[] }) {
+  const off =
+    groups.length === 0
+      ? 0
+      : allocation(rows, groups).rows.filter((r) => r.status === 'over' || r.status === 'under')
+          .length
   return (
-    <section className="space-y-2">
-      <div className="flex flex-wrap items-end justify-between gap-2 px-1">
-        <div>
-          <h2 className="text-[17px] font-semibold tracking-tight">Allocation</h2>
-          <p className="text-[13px] text-muted">
-            Your mix against your targets. Pick each holding’s group in the table above. A group is
-            flagged once it is 2 points off, or a fifth of its target if that is less.
-            {emergency.length > 0 &&
-              ` Emergency money (${emergency.map((r) => r.holding.name).join(', ')}) isn’t counted.`}
-          </p>
-        </div>
-        {editing ? (
-          <div className="flex items-center gap-2">
-            <span
-              className={cx('text-[13px]', draftTotal === 10000 ? 'text-muted' : 'text-negative')}
-            >
-              {draftTotal === null
-                ? 'Check the targets'
-                : draftTotal === 10000
-                  ? 'Adds up to 100%'
-                  : draftTotal < 10000
-                    ? `${bpsText(10000 - draftTotal)} left to assign`
-                    : `${bpsText(draftTotal - 10000)} over 100%`}
-            </span>
-            <Button
-              variant="ghost"
-              className="h-8 px-3 text-[13.5px]"
-              onClick={() => setEditing(false)}
-            >
-              Cancel
-            </Button>
-            <Button className="h-8 px-3 text-[13.5px]" onClick={() => void save()}>
-              Save allocation
-            </Button>
-          </div>
-        ) : (
-          <Button variant="secondary" className="h-8 px-3 text-[13.5px]" onClick={startEditing}>
-            {groups.length === 0 ? 'Add groups' : 'Edit groups'}
-          </Button>
-        )}
-      </div>
-      {error && editing && (
-        <p role="alert" className="px-1 text-[13px] text-negative">
-          {error}
-        </p>
-      )}
-      <Table minWidth={640}>
-        <thead>
-          <tr>
-            <Th icon={<TextGlyph />}>Group</Th>
-            <Th className="w-24" icon={<NumberGlyph />}>
-              Target
-            </Th>
-            <Th className="w-36" icon={<NumberGlyph />}>
-              Worth
-            </Th>
-            <Th className="w-24" icon={<NumberGlyph />}>
-              Actual
-            </Th>
-            <Th className="w-24" icon={<NumberGlyph />}>
-              Gap
-            </Th>
-            <Th className="w-28" icon={<SelectGlyph />}>
-              Status
-            </Th>
-          </tr>
-        </thead>
-        <tbody>
-          {editing
-            ? draft.map((d) => (
-                <Tr key={d.key}>
-                  <Td className="max-w-0">
-                    <CellInput
-                      aria-label="Group name"
-                      value={d.name}
-                      maxLength={40}
-                      placeholder="Group name"
-                      onChange={(e) => change(d.key, 'name', e.target.value)}
-                    />
-                  </Td>
-                  <Td className="text-right">
-                    <div className="flex items-center">
-                      <CellInput
-                        inputMode="decimal"
-                        aria-label={`Target for ${d.name || 'new group'} in percent`}
-                        aria-invalid={parsePercentBps(d.target) === null}
-                        value={d.target}
-                        placeholder="0"
-                        onChange={(e) => change(d.key, 'target', e.target.value.replace(/%/g, ''))}
-                        className={cx(
-                          'min-w-0 text-right',
-                          parsePercentBps(d.target) === null && 'text-negative',
-                        )}
-                      />
-                      <span className="pl-0.5 text-muted">%</span>
-                    </div>
-                  </Td>
-                  {figures(d.id ? byId.get(d.id) : undefined)}
-                  <Td>
-                    <SmallButton
-                      tone="danger"
-                      onClick={() => setDraft((rows) => rows.filter((r) => r.key !== d.key))}
-                    >
-                      Remove
-                    </SmallButton>
-                  </Td>
-                </Tr>
-              ))
-            : mix
-                .filter((r) => r.group)
-                .map((r) => (
-                  <Tr key={r.group!.id}>
-                    <Td className="max-w-0">
-                      <Tag>{r.group!.name}</Tag>
-                    </Td>
-                    <Td className="text-right">{bpsText(r.targetBps)}</Td>
-                    {figures(r)}
-                    <Td>
-                      {r.status === 'over' && <Tag color="#e03131">Over target</Tag>}
-                      {r.status === 'under' && <Tag color="#f08c00">Under target</Tag>}
-                      {r.status === 'on' && <Tag color="#2f9e44">On target</Tag>}
-                    </Td>
-                  </Tr>
-                ))}
-          {editing && (
-            <Tr>
-              <Td>
-                <SmallButton
-                  onClick={() =>
-                    setDraft((rows) => [...rows, { key: newDraftKey(), name: '', target: '' }])
-                  }
-                >
-                  + Add group
-                </SmallButton>
-              </Td>
-              <Td />
-              <Td />
-              <Td />
-              <Td />
-              <Td />
-            </Tr>
-          )}
-          {!editing && groups.length === 0 && (
-            <Tr>
-              <Td className="text-muted">
-                No groups yet. Add one per fund or theme, like Nifty 50 or Gold.
-              </Td>
-              <Td />
-              <Td />
-              <Td />
-              <Td />
-              <Td />
-            </Tr>
-          )}
-          {ungrouped && (
-            <Tr>
-              <Td className="text-muted">No group</Td>
-              <Td className="text-right text-muted">-</Td>
-              {figures(ungrouped)}
-              <Td />
-            </Tr>
-          )}
-          <Tr>
-            <Td className="font-medium">Total</Td>
-            <Td
-              className={cx(
-                'text-right',
-                editing && draftTotal !== 10000 ? 'text-negative' : 'text-muted',
-              )}
-            >
-              {editing
-                ? draftTotal === null
-                  ? '-'
-                  : bpsText(draftTotal)
-                : bpsText(groupTargetsTotal(groups))}
-            </Td>
-            <Td className="text-right font-medium">
-              <Money paise={total} />
-            </Td>
-            <Td />
-            <Td />
-            <Td />
-          </Tr>
-        </tbody>
-      </Table>
-    </section>
+    <Link
+      href="/plan/allocation"
+      className="flex items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-[14px] hover:bg-surface-2/60"
+    >
+      <span className={cx('flex-1', off > 0 && 'text-negative')}>
+        {groups.length === 0
+          ? 'Set allocation targets in Plan'
+          : off === 0
+            ? 'Allocation is on target'
+            : `${off} allocation group${off === 1 ? ' is' : 's are'} off target`}
+      </span>
+      <ChevronRightIcon width={18} height={18} className="text-muted" />
+    </Link>
   )
 }

@@ -1,12 +1,14 @@
 import { useState, type ChangeEvent } from 'react'
 import { Link, useLocation } from 'wouter'
-import { Button, Card, EmptyState, Loading, PageHeader, SectionTitle } from '../../components/ui'
+import { Button, Card, EmptyState, Loading, SectionTitle } from '../../components/ui'
 import { useLookups, useReviewQueue, useUnparsedInbox } from '../../data/hooks'
 import { dismissInboxEntry, importInboxFile, type ImportSummary } from '../../data/inbox'
 import { confirmTransaction } from '../../data/repo'
 import { formatDayHeading } from '../../lib/dates'
 import { TransactionRow } from '../transactions/TransactionRow'
 import { SiriSetupGuide } from './SiriSetupGuide'
+import { AreaShell } from '../shared/AreaShell'
+import { TRANSACTIONS_AREA } from '../shared/areas'
 
 export interface AddFromTextState {
   text: string
@@ -49,8 +51,7 @@ export function InboxPage() {
   const loading = !review || !unparsed || !lookups
 
   return (
-    <>
-      <PageHeader title="Siri inbox" />
+    <AreaShell area={TRANSACTIONS_AREA}>
       <div className="space-y-7">
         <Card className="space-y-3 p-5">
           <p className="text-[15px]">
@@ -153,6 +154,6 @@ export function InboxPage() {
 
         <SiriSetupGuide />
       </div>
-    </>
+    </AreaShell>
   )
 }

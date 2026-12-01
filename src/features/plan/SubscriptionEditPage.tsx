@@ -35,7 +35,7 @@ import {
 import { formatShortDate } from '../../lib/dates'
 import { goBack } from '../../lib/navigation'
 
-const BACK = '/wealth/subscriptions'
+const BACK = '/plan/subscriptions'
 
 export function SubscriptionEditPage() {
   const { id } = useParams<{ id: string }>()

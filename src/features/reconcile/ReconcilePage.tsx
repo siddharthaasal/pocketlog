@@ -1,5 +1,5 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
-import { Button, Card, Field, Loading, PageHeader, Segmented, Select } from '../../components/ui'
+import { Button, Card, Field, Loading, Segmented, Select } from '../../components/ui'
 import { readReconcileFile } from '../../data/statementFile'
 import {
   useAccountBalances,
@@ -14,6 +14,8 @@ import { linkEmails, linkTransactions, useIgnoredPayees } from '../../data/recon
 import { formatShortDate } from '../../lib/dates'
 import { newId } from '../../lib/ids'
 import { ConflictsList, ExtraList, IgnoredList, MatchedList } from './sections'
+import { AreaShell } from '../shared/AreaShell'
+import { TRANSACTIONS_AREA } from '../shared/areas'
 import { MissingList } from './MissingList'
 import {
   buildEmailPlan,
@@ -26,7 +28,7 @@ import {
 import { ViewTabs } from '../../components/table'
 import type { Account, Transaction } from '../../domain/types'
 
-type Tab = 'missing' | 'conflicts' | 'matched' | 'extra'
+type Tab = 'missing' | 'conflicts' | 'matched' | 'extra' | 'ignored'
 
 export function ReconcilePage() {
   const accounts = useAccounts()
@@ -86,22 +88,38 @@ export function ReconcilePage() {
     setReading(false)
   }
 
-  if (!ready || !bankPlan || !emailPlan) return <Loading />
+  if (!ready || !bankPlan || !emailPlan) {
+    return (
+      <AreaShell area={TRANSACTIONS_AREA}>
+        <Loading />
+      </AreaShell>
+    )
+  }
 
   // Show the layer that has something loaded, whichever was picked.
   const layer: Layer = emails.length === 0 ? 'bank' : files.length === 0 ? 'email' : layerPick
   const plan = layer === 'email' ? emailPlan : bankPlan
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? '?'
-  const rowsTotal =
-    layer === 'email'
-      ? emails.reduce((sum, f) => sum + f.rows.length, 0)
-      : files.reduce((sum, f) => sum + f.statement.rows.length, 0)
   const unlinked = plan.matched.filter((m) => !m.viaRef && m.tx.type !== 'transfer')
   const anything = files.length > 0 || emails.length > 0
 
   return (
-    <>
-      <PageHeader title="Reconcile" />
+    <AreaShell
+      area={TRANSACTIONS_AREA}
+      action={
+        files.length > 0 &&
+        emails.length > 0 && (
+          <Segmented<Layer>
+            value={layer}
+            onChange={setLayerPick}
+            options={[
+              { value: 'bank', label: 'Bank' },
+              { value: 'email', label: 'Emails' },
+            ]}
+          />
+        )
+      }
+    >
       <div className="space-y-6">
         <div className="space-y-6">
           <Card className="space-y-3 p-5">
@@ -212,21 +230,6 @@ export function ReconcilePage() {
 
         {anything && (
           <section className="space-y-4">
-            {files.length > 0 && emails.length > 0 && (
-              <Segmented<Layer>
-                value={layer}
-                onChange={setLayerPick}
-                options={[
-                  { value: 'bank', label: 'Bank statements' },
-                  { value: 'email', label: 'Emails' },
-                ]}
-              />
-            )}
-            <p className="px-1 text-[14px] text-muted">
-              {layer === 'email'
-                ? `${rowsTotal} emailed spends: ${plan.matched.length} already in PocketLog, ${plan.conflicts.length} with a different amount, ${plan.missing.length} missing${plan.ignored.length > 0 ? `, ${plan.ignored.length} ignored` : ''}.`
-                : `${rowsTotal} statement rows: ${plan.matched.length} already in PocketLog, ${plan.conflicts.length} with a different amount, ${plan.missing.length} missing${plan.ignored.length > 0 ? `, ${plan.ignored.length} ignored as bank noise` : ''}.`}
-            </p>
             <ViewTabs<Tab>
               value={tab}
               onChange={setTab}
@@ -235,6 +238,7 @@ export function ReconcilePage() {
                 { value: 'conflicts', label: 'Differ', count: plan.conflicts.length },
                 { value: 'matched', label: 'Matched', count: plan.matched.length },
                 { value: 'extra', label: 'Extra', count: plan.extra.length },
+                { value: 'ignored', label: 'Ignored', count: plan.ignored.length },
               ]}
             />
 
@@ -278,11 +282,11 @@ export function ReconcilePage() {
               />
             )}
 
-            {plan.ignored.length > 0 && <IgnoredList ignored={plan.ignored} />}
+            {tab === 'ignored' && <IgnoredList ignored={plan.ignored} />}
           </section>
         )}
       </div>
-    </>
+    </AreaShell>
   )
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTransaction } from '../test/factories'
+import type { Policy, Subscription } from './types'
 import {
   addMonths,
   knownPayees,
@@ -8,6 +9,7 @@ import {
   perMonth,
   perYear,
   recurringTotals,
+  renewalsDue,
   suggestRecurring,
   upcomingRenewals,
 } from './recurring'
@@ -186,5 +188,36 @@ describe('advanceRenewal', () => {
   it('skips periods that are already past', async () => {
     const { advanceRenewal } = await import('./recurring')
     expect(advanceRenewal('2025-03-01', 'yearly', '2026-11-27')).toBe('2027-03-01')
+  })
+})
+
+describe('renewalsDue', () => {
+  const sub = (id: string, nextRenewal: string, status: Subscription['status'] = 'active') =>
+    ({ id, service: `Service ${id}`, cost: 100_00, nextRenewal, status }) as Subscription
+  const policy = (id: string, renewalDate: string, status: Policy['status'] = 'active') =>
+    ({ id, name: `Policy ${id}`, insurer: 'Acme', premium: 5000_00, renewalDate, status }) as Policy
+
+  it('lists what renews in the next two weeks, soonest first', () => {
+    const due = renewalsDue(
+      [sub('a', '2026-12-10'), sub('b', '2026-12-03'), sub('c', '2027-01-20')],
+      [policy('p', '2026-12-05')],
+      '2026-12-01',
+    )
+    expect(due.map((d) => d.key)).toEqual(['s-b', 'p-p', 's-a'])
+  })
+
+  it('counts a policy past its date as overdue but leaves past subscriptions out', () => {
+    const due = renewalsDue([sub('a', '2026-11-20')], [policy('p', '2026-11-25')], '2026-12-01')
+    expect(due).toHaveLength(1)
+    expect(due[0]).toMatchObject({ key: 'p-p', overdue: true })
+  })
+
+  it('skips cancelled subscriptions and inactive policies', () => {
+    const due = renewalsDue(
+      [sub('a', '2026-12-05', 'cancelled')],
+      [policy('p', '2026-12-05', 'lapsed')],
+      '2026-12-01',
+    )
+    expect(due).toEqual([])
   })
 })

@@ -31,7 +31,7 @@ import {
 import { formatShortDate } from '../../lib/dates'
 import { goBack } from '../../lib/navigation'
 
-const BACK = '/wealth/insurance'
+const BACK = '/plan/insurance'
 
 export function PolicyEditPage() {
   const { id } = useParams<{ id: string }>()

@@ -26,9 +26,10 @@ import { paiseToInput, parseRupees } from '../../domain/money'
 import { LOAN_KIND_LABELS, type LoanBalance, type Transaction } from '../../domain/types'
 import { cx } from '../../lib/cx'
 import { formatMonth, todayISO } from '../../lib/dates'
-import { MonthSwitcher } from '../shared/MonthSwitcher'
 import { useMonthParam } from '../shared/useMonthParam'
-import { Stat, WealthShell, bpsText } from './WealthShell'
+import { AreaShell } from '../shared/AreaShell'
+import { WEALTH_AREA } from '../shared/areas'
+import { StatStrip, bpsText } from '../shared/StatStrip'
 
 export function LoansPage() {
   const loans = useLoans()
@@ -44,9 +45,9 @@ export function LoansPage() {
 
   if (!loans || !balances || !transactions) {
     return (
-      <WealthShell>
+      <AreaShell area={WEALTH_AREA}>
         <Loading />
-      </WealthShell>
+      </AreaShell>
     )
   }
   const totals = loanTotals(rows)
@@ -54,7 +55,10 @@ export function LoansPage() {
   const closed = rows.length - rows.filter((r) => r.loan.active).length
 
   return (
-    <WealthShell
+    <AreaShell
+      area={WEALTH_AREA}
+      month={month}
+      onMonth={setMonth}
       action={
         <Link
           href="/wealth/loans/new"
@@ -64,21 +68,14 @@ export function LoansPage() {
         </Link>
       }
     >
-      <MonthSwitcher month={month} onChange={setMonth} as="h2" />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="You owe">
-          <Money paise={totals.homeLoan + totals.otherLoans} />
-        </Stat>
-        <Stat label="Home loan">
-          <Money paise={totals.homeLoan} />
-        </Stat>
-        <Stat label="EMIs each month">
-          <Money paise={totals.monthlyEmi} />
-        </Stat>
-        <Stat label="Money lent">
-          <Money paise={totals.lent} />
-        </Stat>
-      </div>
+      <StatStrip
+        lead={{ label: 'You owe', value: <Money paise={totals.homeLoan + totals.otherLoans} /> }}
+        items={[
+          { label: 'Home loan', value: <Money paise={totals.homeLoan} /> },
+          { label: 'EMIs each month', value: <Money paise={totals.monthlyEmi} /> },
+          { label: 'Money lent', value: <Money paise={totals.lent} /> },
+        ]}
+      />
 
       {loans.length === 0 ? (
         <EmptyState title="No loans yet.">
@@ -107,7 +104,7 @@ export function LoansPage() {
           {showClosed ? 'Hide' : 'Show'} {closed} closed
         </button>
       )}
-    </WealthShell>
+    </AreaShell>
   )
 }
 

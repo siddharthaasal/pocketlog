@@ -1,168 +1,118 @@
 import { useMemo } from 'react'
 import { Link } from 'wouter'
-import { ChevronRightIcon, MicIcon } from '../../components/icons'
-import { Card, CategoryBadge, EmptyState, Loading, Money, SectionTitle } from '../../components/ui'
+import { ChevronRightIcon } from '../../components/icons'
+import { Card, Loading, Money, SectionTitle } from '../../components/ui'
+import { useCategories, useLookups, useTransactionsInMonth } from '../../data/hooks'
+import { budgetRows } from '../../domain/budgets'
+import { summarize, type PeriodSummary } from '../../domain/summary'
 import { cx } from '../../lib/cx'
-import { useBalances, useLookups, useReviewQueue, useTransactionsInMonth } from '../../data/hooks'
-import { totalBalance } from '../../domain/balances'
-import { summarize } from '../../domain/summary'
-import { formatMonth } from '../../lib/dates'
-import { MonthSwitcher } from '../shared/MonthSwitcher'
-import { BackupReminder } from './BackupReminder'
-import { BudgetSummary } from './BudgetSummary'
-import { EmergencyFund } from './EmergencyFund'
-import { WealthSummary } from './WealthSummary'
-import { useMonthParam } from '../shared/useMonthParam'
-import { TransactionRow } from '../transactions/TransactionRow'
+import { currentMonth, formatMonth, shiftMonth, todayISO } from '../../lib/dates'
+import { AlertRows } from './AlertRows'
+import { useHomeAlerts } from './homeAlerts'
+import { MonthSoFar } from './MonthSoFar'
+import { WhereYouStand } from './WhereYouStand'
 
+/** Days at the start of a month when Home also sums up the month before. */
+const REVIEW_DAYS = 7
+
+/**
+ * Home is always about now: where you stand, this month so far, and the chores that need you.
+ * Each alert sits under the figure it is about. Past months are on Budgets and Transactions.
+ */
 export function DashboardPage() {
-  const [month, setMonth] = useMonthParam()
+  const today = todayISO()
+  const month = currentMonth()
+  const previous = shiftMonth(month, -1)
   const transactions = useTransactionsInMonth(month)
+  const lastMonthTransactions = useTransactionsInMonth(previous)
+  const categories = useCategories()
   const lookups = useLookups()
-  const balances = useBalances()
-  const review = useReviewQueue()
+  const alerts = useHomeAlerts()
   const summary = useMemo(() => summarize(transactions ?? []), [transactions])
+  const budgets = useMemo(
+    () => (categories ? budgetRows(categories, summary.expenseByCategory) : []),
+    [categories, summary],
+  )
+  const lastMonth = useMemo(
+    () =>
+      Number(today.slice(8, 10)) <= REVIEW_DAYS && lastMonthTransactions?.length
+        ? summarize(lastMonthTransactions)
+        : null,
+    [today, lastMonthTransactions],
+  )
 
   return (
     <>
-      <div className="mb-5">
-        <MonthSwitcher month={month} onChange={setMonth} />
-      </div>
+      <header className="mb-5 flex min-h-11 items-center">
+        <h1 className="text-[30px] leading-tight font-bold tracking-[-0.03em]">
+          {formatMonth(month)}
+        </h1>
+      </header>
 
-      {!transactions || !lookups ? (
+      {!transactions || !lastMonthTransactions || !categories || !lookups || !alerts ? (
         <Loading />
       ) : (
-        <div className="space-y-6">
-          <BackupReminder />
-          <Card className="p-5">
-            <div className="text-[13px] font-medium text-muted">Spent</div>
-            <div className="mt-1 text-[40px] leading-none font-semibold tracking-tight">
-              <Money paise={summary.expense} />
-            </div>
-            <div className="mt-5 grid grid-cols-2 gap-4 border-t border-border pt-4">
-              <Stat label="Income" paise={summary.income} />
-              <Stat label="Net" paise={summary.net} negative={summary.net < 0} />
-            </div>
-          </Card>
+        <div className="space-y-7">
+          <WhereYouStand alerts={alerts} />
 
-          <BudgetSummary
-            month={month}
-            categories={[...lookups.categories.values()]}
-            spending={summary.expenseByCategory}
-          />
+          <div className="grid grid-cols-1 gap-7 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] md:gap-x-11">
+            <MonthSoFar
+              month={month}
+              today={today}
+              summary={summary}
+              budgets={budgets}
+              categories={lookups.categories}
+              alerts={alerts.month}
+            />
 
-          <Link
-            href="/inbox"
-            className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 hover:bg-surface-2/60"
-          >
-            <MicIcon width={18} height={18} className="text-accent" />
-            <span className="flex-1 text-[15px]">
-              {review && review.length > 0 ? 'Siri entries to review' : 'Import Siri entries'}
-            </span>
-            {review && review.length > 0 && (
-              <span className="rounded-full bg-accent px-2 py-0.5 text-[13px] font-medium text-accent-fg tabular-nums">
-                {review.length}
-              </span>
-            )}
-            <ChevronRightIcon width={18} height={18} className="text-muted" />
-          </Link>
-
-          {balances && (
-            <Link
-              href="/analytics#accounts"
-              className="flex items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 hover:bg-surface-2/60"
-            >
-              <span className="text-[15px] text-muted">Across all accounts</span>
-              <span className="flex items-center gap-1">
-                <Money paise={totalBalance(balances)} className="text-[15px] font-medium" />
-                <ChevronRightIcon width={18} height={18} className="text-muted" />
-              </span>
-            </Link>
-          )}
-
-          <EmergencyFund />
-
-          <WealthSummary />
-
-          {transactions.length === 0 ? (
-            <EmptyState title={`No transactions in ${formatMonth(month)}.`}>
-              <Link href="/add" className="text-[15px] font-medium text-accent">
-                Add a transaction
-              </Link>
-            </EmptyState>
-          ) : (
-            <>
-              {summary.expenseByCategory.length > 0 && (
-                <section>
-                  <SectionTitle>Spending by category</SectionTitle>
-                  <Card className="divide-y divide-border">
-                    {summary.expenseByCategory.map(({ categoryId, amount }) => {
-                      const category = lookups.categories.get(categoryId)
-                      const share = summary.expense > 0 ? amount / summary.expense : 0
-                      return (
-                        <div key={categoryId} className="flex items-center gap-3 px-4 py-3">
-                          <CategoryBadge
-                            icon={category?.icon ?? 'help'}
-                            color={category?.color ?? '#868e96'}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="truncate text-[15px]">
-                                {category?.name ?? 'Uncategorised'}
-                              </span>
-                              <Money paise={amount} className="text-[15px]" />
-                            </div>
-                            <div className="mt-1.5 flex items-center gap-2">
-                              <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
-                                <div
-                                  className="h-full rounded-full"
-                                  style={{
-                                    width: `${Math.max(share * 100, 1)}%`,
-                                    backgroundColor: category?.color ?? '#868e96',
-                                  }}
-                                />
-                              </div>
-                              <span className="w-9 text-right text-[12px] text-muted tabular-nums">
-                                {Math.round(share * 100)}%
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </Card>
-                </section>
-              )}
-
+            <div className="space-y-7">
+              {lastMonth && <LastMonth month={previous} summary={lastMonth} />}
               <section>
-                <SectionTitle
-                  action={
-                    <Link href="/transactions" className="text-[14px] text-accent">
-                      See all
-                    </Link>
-                  }
-                >
-                  Recent
-                </SectionTitle>
-                <Card className="divide-y divide-border overflow-hidden">
-                  {transactions.slice(0, 5).map((t) => (
-                    <TransactionRow key={t.id} t={t} lookups={lookups} />
-                  ))}
-                </Card>
+                <SectionTitle>Housekeeping</SectionTitle>
+                {alerts.housekeeping.length > 0 ? (
+                  <Card className="overflow-hidden">
+                    <AlertRows alerts={alerts.housekeeping} />
+                  </Card>
+                ) : (
+                  <p className="px-1 text-[14px] text-muted">All caught up.</p>
+                )}
               </section>
-            </>
-          )}
+            </div>
+          </div>
         </div>
       )}
     </>
   )
 }
 
-function Stat({ label, paise, negative }: { label: string; paise: number; negative?: boolean }) {
+/** In the first days of a month, a look back at the month that just ended. */
+function LastMonth({ month, summary }: { month: string; summary: PeriodSummary }) {
   return (
-    <div>
-      <div className="text-[13px] text-muted">{label}</div>
-      <Money paise={paise} className={cx('text-[17px] font-medium', negative && 'text-negative')} />
-    </div>
+    <section>
+      <SectionTitle>{formatMonth(month).split(' ')[0]}</SectionTitle>
+      <Link href={`/plan/budgets?month=${month}`} className="block">
+        <Card className="flex items-center gap-4 px-5 py-3.5 hover:bg-surface-2/40">
+          <div className="grid flex-1 grid-cols-2 gap-4">
+            <div>
+              <div className="text-[13px] text-muted">Spent</div>
+              <Money paise={summary.expense} className="text-[18px] font-semibold" />
+            </div>
+            <div>
+              <div className="text-[13px] text-muted">Saved</div>
+              <Money
+                paise={summary.net}
+                className={cx('text-[18px] font-semibold', summary.net < 0 && 'text-negative')}
+              />
+            </div>
+          </div>
+          <ChevronRightIcon
+            width={15}
+            height={15}
+            color="currentColor"
+            className="shrink-0 text-muted"
+          />
+        </Card>
+      </Link>
+    </section>
   )
 }

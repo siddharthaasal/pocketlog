@@ -1,14 +1,6 @@
 import { useState, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { Link, useSearchParams } from 'wouter'
-import {
-  Card,
-  EmptyState,
-  FitSelect,
-  Loading,
-  Money,
-  PageHeader,
-  TextInput,
-} from '../../components/ui'
+import { Card, EmptyState, FitSelect, Loading, Money, TextInput } from '../../components/ui'
 import { useAllTransactions, useLookups } from '../../data/hooks'
 import {
   SORT_ORDERS,
@@ -23,6 +15,8 @@ import { cx } from '../../lib/cx'
 import { currentMonth, formatDayHeading, monthBounds, shiftMonth, todayISO } from '../../lib/dates'
 import { TransactionRow } from './TransactionRow'
 import { BulkBar } from './BulkBar'
+import { AreaShell } from '../shared/AreaShell'
+import { TRANSACTIONS_AREA } from '../shared/areas'
 import { TransactionsTable } from './TransactionsTable'
 
 const PERIODS = {
@@ -172,9 +166,7 @@ export function TransactionsPage() {
     })
 
   return (
-    <>
-      <PageHeader title="Transactions" />
-
+    <AreaShell area={TRANSACTIONS_AREA}>
       <div className="mb-5 space-y-3">
         <TextInput
           type="search"
@@ -374,7 +366,7 @@ export function TransactionsPage() {
           </div>
         </>
       )}
-    </>
+    </AreaShell>
   )
 }
 

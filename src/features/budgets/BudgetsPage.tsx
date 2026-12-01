@@ -11,7 +11,7 @@ import {
   Tr,
 } from '../../components/table'
 import { CategoryIcon } from '../../components/categoryIcons'
-import { Button, Loading, Money, PageHeader } from '../../components/ui'
+import { Button, Loading, Money } from '../../components/ui'
 import { useCategories, useTransactionsInMonth } from '../../data/hooks'
 import { setCategoryBudgets } from '../../data/repo'
 import { budgetRows, monthProgress } from '../../domain/budgets'
@@ -19,7 +19,8 @@ import { formatINR, paiseToInput, parseRupees } from '../../domain/money'
 import { summarize } from '../../domain/summary'
 import { cx } from '../../lib/cx'
 import { formatMonth, todayISO } from '../../lib/dates'
-import { MonthSwitcher } from '../shared/MonthSwitcher'
+import { AreaShell } from '../shared/AreaShell'
+import { PLAN_AREA } from '../shared/areas'
 import { useMonthParam } from '../shared/useMonthParam'
 import { BudgetBar } from './BudgetBar'
 import { BUDGET_COLORS } from './budgetStyle'
@@ -40,10 +41,9 @@ export function BudgetsPage() {
 
   if (!categories || !transactions) {
     return (
-      <>
-        <PageHeader title="Budgets" />
+      <AreaShell area={PLAN_AREA} month={month} onMonth={setMonth}>
         <Loading />
-      </>
+      </AreaShell>
     )
   }
 
@@ -79,32 +79,32 @@ export function BudgetsPage() {
   }
 
   return (
-    <>
-      <PageHeader
-        title="Budgets"
-        action={
-          editing ? (
-            <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                className="h-8 px-3 text-[13.5px]"
-                onClick={() => setEditing(false)}
-              >
-                Cancel
-              </Button>
-              <Button className="h-8 px-3 text-[13.5px]" onClick={() => void save()}>
-                Save budgets
-              </Button>
-            </div>
-          ) : (
-            <Button variant="secondary" className="h-8 px-3 text-[13.5px]" onClick={startEditing}>
-              Edit budgets
+    <AreaShell
+      area={PLAN_AREA}
+      month={month}
+      onMonth={setMonth}
+      action={
+        editing ? (
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              className="h-8 px-3 text-[13.5px]"
+              onClick={() => setEditing(false)}
+            >
+              Cancel
             </Button>
-          )
-        }
-      />
+            <Button className="h-8 px-3 text-[13.5px]" onClick={() => void save()}>
+              Save budgets
+            </Button>
+          </div>
+        ) : (
+          <Button variant="secondary" className="h-8 px-3 text-[13.5px]" onClick={startEditing}>
+            Edit budgets
+          </Button>
+        )
+      }
+    >
       <div className="space-y-4">
-        <MonthSwitcher month={month} onChange={setMonth} as="h2" />
         <p className="px-1 text-[13px] text-muted">
           {editing
             ? 'A monthly limit for each category. Leave it empty for no budget.'
@@ -214,6 +214,6 @@ export function BudgetsPage() {
           </tbody>
         </Table>
       </div>
-    </>
+    </AreaShell>
   )
 }

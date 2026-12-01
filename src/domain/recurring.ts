@@ -180,3 +180,50 @@ export function advanceRenewal(renewal: string, billing: BillingPeriod, paidOn: 
   const next = addMonths(renewal, MONTHS[billing])
   return next > paidOn ? next : nextRenewalAfter(next, billing, paidOn)
 }
+
+export interface DueRenewal {
+  key: string
+  kind: 'subscription' | 'policy'
+  label: string
+  date: string
+  paise: number
+  overdue: boolean
+}
+
+/**
+ * What renews within `days` days, soonest first. A policy past its renewal date counts as
+ * overdue; a subscription's past date only means it renewed on its own, so it is left out.
+ */
+export function renewalsDue(
+  subscriptions: readonly Subscription[],
+  policies: readonly Policy[],
+  today: string,
+  days = 14,
+): DueRenewal[] {
+  return [
+    ...subscriptions
+      .filter(
+        (s) => s.status !== 'cancelled' && renewalState(s.nextRenewal, today, days) === 'soon',
+      )
+      .map((s) => ({
+        key: `s-${s.id}`,
+        kind: 'subscription' as const,
+        label: s.service,
+        date: s.nextRenewal!,
+        paise: s.cost,
+        overdue: false,
+      })),
+    ...policies
+      .filter((p) => p.status === 'active')
+      .map((p) => ({ p, state: renewalState(p.renewalDate, today, days) }))
+      .filter(({ state }) => state === 'overdue' || state === 'soon')
+      .map(({ p, state }) => ({
+        key: `p-${p.id}`,
+        kind: 'policy' as const,
+        label: `${p.name} (${p.insurer})`,
+        date: p.renewalDate!,
+        paise: p.premium,
+        overdue: state === 'overdue',
+      })),
+  ].sort((a, b) => a.date.localeCompare(b.date))
+}
