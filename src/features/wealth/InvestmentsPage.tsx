@@ -324,27 +324,21 @@ function HoldingsTable({
                 <Td>
                   <Tag>{HOLDING_KIND_LABELS[r.holding.kind]}</Tag>
                 </Td>
-                <Td {...(!r.holding.emergency && { onClick: (e) => e.stopPropagation() })}>
-                  {r.holding.emergency ? (
-                    <Tag title="Counts towards the emergency fund, not Allocation">
-                      Emergency money
-                    </Tag>
-                  ) : (
-                    <TagSelect
-                      aria-label={`Group for ${r.holding.name}`}
-                      value={groupIds.has(r.holding.groupId ?? '') ? r.holding.groupId : ''}
-                      onChange={(e) =>
-                        void setHoldingGroup(r.holding.id, e.target.value || undefined)
-                      }
-                    >
-                      <option value="">No group</option>
-                      {groups.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </TagSelect>
-                  )}
+                <Td onClick={(e) => e.stopPropagation()}>
+                  <TagSelect
+                    aria-label={`Group for ${r.holding.name}`}
+                    value={groupIds.has(r.holding.groupId ?? '') ? r.holding.groupId : ''}
+                    onChange={(e) =>
+                      void setHoldingGroup(r.holding.id, e.target.value || undefined)
+                    }
+                  >
+                    <option value="">No group</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </TagSelect>
                 </Td>
                 <Td className="text-right">
                   {edit ? input(r.holding.id, 'invested') : <Money paise={r.invested} />}

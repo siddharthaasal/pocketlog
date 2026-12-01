@@ -16,19 +16,22 @@ import { UpdatePrompt } from './UpdatePrompt'
 // Analytics is switched off until there are a few months of data to look at.
 const NAV = [
   { href: '/', label: 'Home', icon: HomeIcon },
-  { href: '/transactions', label: 'Transactions', icon: ListIcon },
-  { href: '/accounts', label: 'Accounts', icon: AccountsIcon },
-  { href: '/plan', label: 'Plan', icon: PlanIcon },
   { href: '/wealth', label: 'Wealth', icon: WealthIcon },
+  { href: '/accounts', label: 'Accounts', icon: AccountsIcon },
+  { href: '/transactions', label: 'Transactions', icon: ListIcon },
+  { href: '/plan', label: 'Plan', icon: PlanIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ] as const
 
 /** Pages the phone's tab bar has no room for; its More tab lists them. */
 const MORE_PAGES = ['/accounts', '/settings', '/more']
 
+/** The phone's tab bar, in its own order. */
+const MOBILE_ORDER = ['/', '/transactions', '/plan', '/wealth']
+
 /** Four items, the add button and More fit a phone's tab bar. */
 const MOBILE_NAV = [
-  ...NAV.filter((item) => !MORE_PAGES.includes(item.href)),
+  ...MOBILE_ORDER.flatMap((href) => NAV.filter((item) => item.href === href)),
   { href: '/more', label: 'More', icon: MoreIcon },
 ] as const
 
@@ -61,9 +64,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-0.5 border-r border-border px-2.5 py-5 md:flex">
         <div className="mb-5 flex items-center gap-2 px-2.5 text-[15px] font-semibold tracking-tight">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-text text-[11px] text-bg">
-            P
-          </span>
+          <img src="/favicon.svg" alt="" className="h-5 w-5" />
           PocketLog
         </div>
         <Link

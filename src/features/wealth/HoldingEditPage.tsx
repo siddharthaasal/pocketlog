@@ -75,7 +75,6 @@ function HoldingForm({ existing }: { existing: Holding | undefined }) {
   const [platform, setPlatform] = useState(existing?.platform ?? '')
   const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [groupId, setGroupId] = useState(existing?.groupId ?? '')
-  const [emergency, setEmergency] = useState(existing?.emergency ?? false)
   const [rate, setRate] = useState(
     existing?.interestRate !== undefined ? String(existing.interestRate / 100) : '',
   )
@@ -112,7 +111,6 @@ function HoldingForm({ existing }: { existing: Holding | undefined }) {
       platform: platform.trim() || undefined,
       accountId: accountId || undefined,
       groupId: groupId || undefined,
-      emergency: emergency || undefined,
       interestRate: percent === undefined ? undefined : Math.round(percent * 100),
       maturityDate: maturity || undefined,
       notes: notes.trim() || undefined,
@@ -163,11 +161,7 @@ function HoldingForm({ existing }: { existing: Holding | undefined }) {
             hint="Which row of the Allocation table it counts towards"
             error={errors.groupId}
           >
-            <Select
-              value={groupId}
-              disabled={emergency}
-              onChange={(e) => setGroupId(e.target.value)}
-            >
+            <Select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
               <option value="">No group</option>
               {groups?.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -176,20 +170,6 @@ function HoldingForm({ existing }: { existing: Holding | undefined }) {
               ))}
             </Select>
           </Field>
-          <label className="flex items-center justify-between gap-4 rounded-xl bg-surface px-4 py-3">
-            <span>
-              <span className="block text-[15px]">Emergency money</span>
-              <span className="block text-[13px] text-muted">
-                Counts towards the emergency fund on Home, and is left out of Allocation.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={emergency}
-              onChange={(e) => setEmergency(e.target.checked)}
-              className="h-5 w-5 shrink-0 accent-accent"
-            />
-          </label>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Platform" error={errors.platform}>
               <TextInput

@@ -1,16 +1,8 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'wouter'
-import {
-  CalendarGlyph,
-  CellInput,
-  NumberGlyph,
-  SmallButton,
-  Table,
-  Td,
-  Th,
-  Tr,
-} from '../../components/table'
-import { Button, Card, EmptyState, Loading, Money, TextInput } from '../../components/ui'
+import { CalendarGlyph, NumberGlyph, Table, TextGlyph, Td, Th, Tr } from '../../components/table'
+import { ChevronRightIcon } from '../../components/icons'
+import { Button, EmptyState, Loading, Money } from '../../components/ui'
 import {
   useAccounts,
   useAllTransactions,
@@ -20,35 +12,25 @@ import {
   useSnapshots,
   useValuations,
 } from '../../data/hooks'
+import { reopenMonth, saveSnapshot, useInvestedBefore } from '../../data/networth'
 import {
-  reopenMonth,
-  saveInvestedBefore,
-  saveSnapshot,
-  useInvestedBefore,
-} from '../../data/networth'
-import { paiseToInput, parseRupees, parseSignedRupees } from '../../domain/money'
-import {
-  ASSET_BUCKETS,
-  BUCKET_LABELS,
-  LIABILITY_BUCKETS,
+  WORTH_GROUP_LABELS,
   computeLines,
-  emptyLines,
+  itemsFromLines,
   savingsRate,
   snapshotRows,
-  summarizeLines,
-  type Lines,
   type SnapshotRow,
 } from '../../domain/networth'
-import { NET_WORTH_BUCKETS, type NetWorthBucket } from '../../domain/types'
+import { WORTH_GROUPS, type WorthGroup, type WorthItem } from '../../domain/types'
 import { cx } from '../../lib/cx'
 import { formatMonth, shiftMonth } from '../../lib/dates'
 import { useMonthParam } from '../shared/useMonthParam'
-import { NetWorthChart } from './NetWorthChart'
 import { AreaShell } from '../shared/AreaShell'
 import { WEALTH_AREA } from '../shared/areas'
 import { StatStrip, percent } from '../shared/StatStrip'
 
 const tone = (n: number) => (n > 0 ? 'text-positive' : n < 0 ? 'text-negative' : undefined)
+const total = (items: readonly WorthItem[]) => items.reduce((sum, i) => sum + i.paise, 0)
 
 export function NetWorthPage() {
   const accounts = useAccounts()
@@ -62,26 +44,21 @@ export function NetWorthPage() {
   const [month, setMonth] = useMonthParam()
 
   const rows = useMemo(() => (snapshots ? snapshotRows(snapshots) : []), [snapshots])
-  const sources = useMemo(
+  // An open month shows what PocketLog works out from today's records; a closed one, what was kept.
+  const computed = useMemo(
     () =>
       accounts && transactions && holdings && valuations && loans && loanBalances
-        ? { accounts, transactions, holdings, valuations, loans, loanBalances }
+        ? computeLines(month, { accounts, transactions, holdings, valuations, loans, loanBalances })
         : null,
-    [accounts, transactions, holdings, valuations, loans, loanBalances],
-  )
-  // An open month shows what PocketLog works out so far; a closed one shows what was kept.
-  const estimate = useMemo(
-    () => (sources ? summarizeLines(computeLines(month, sources).lines) : null),
-    [month, sources],
+    [month, accounts, transactions, holdings, valuations, loans, loanBalances],
   )
 
   if (
+    !computed ||
     !accounts ||
     !transactions ||
     !holdings ||
-    !valuations ||
     !loans ||
-    !loanBalances ||
     !snapshots ||
     investedBefore === undefined
   ) {
@@ -92,16 +69,31 @@ export function NetWorthPage() {
     )
   }
 
-  const closed = rows.find((r) => r.month === month)
-  const worth = closed?.summary.netWorth ?? estimate?.netWorth ?? 0
-  const worthIn = (m: string) => rows.find((r) => r.month === m)?.summary.netWorth
-  const before = worthIn(shiftMonth(month, -1))
-  const yearBack = worthIn(shiftMonth(month, -12))
-  const change = before === undefined ? null : worth - before
-  const yearChange = yearBack === undefined ? null : worth - yearBack
-  const rate = savingsRate(transactions, month, 12)
   const existing = snapshots.find((s) => s.month === month)
+  const items = existing ? (existing.items ?? itemsFromLines(existing.lines)) : computed.items
+  const worth = total(items)
+  const before = rows.find((r) => r.month === shiftMonth(month, -1))?.summary.netWorth
+  const change = before === undefined ? null : worth - before
+  const rate = savingsRate(transactions, month, 12)
   const monthName = formatMonth(month).split(' ')[0] ?? ''
+
+  // Rows link to the account, holding or loan they came from, while it still exists.
+  const ids = {
+    accounts: new Set(accounts.map((a) => a.id)),
+    holdings: new Set(holdings.map((h) => h.id)),
+    loans: new Set(loans.map((l) => l.id)),
+  }
+  const hrefOf = (item: WorthItem): string | null => {
+    if (item.group === 'accounts' || item.group === 'cards') {
+      return ids.accounts.has(item.id) ? `/accounts/${item.id}` : null
+    }
+    if (item.group === 'investments' || item.group === 'other') {
+      return ids.holdings.has(item.id) ? `/wealth/investments/${item.id}` : null
+    }
+    return ids.loans.has(item.id) ? `/wealth/loans/${item.id}` : null
+  }
+
+  const stale = existing ? 0 : computed.staleHoldings.length + computed.staleLoans.length
 
   return (
     <AreaShell area={WEALTH_AREA} month={month} onMonth={setMonth}>
@@ -109,26 +101,13 @@ export function NetWorthPage() {
         lead={{
           label: 'Net worth',
           value: <Money paise={worth} />,
-          hint: closed
-            ? `${monthName} is closed`
-            : `Worked out so far. Close ${monthName} below to keep it.`,
+          hint: existing ? `${monthName} is closed` : 'Worked out from your records so far',
         }}
         items={[
           {
             label: `${monthName.slice(0, 3)} change`,
             value: change === null ? '-' : <Money paise={change} signed className={tone(change)} />,
             hint: change === null ? 'Last month not closed' : undefined,
-          },
-          {
-            label: '12-month change',
-            value:
-              yearChange === null ? (
-                '-'
-              ) : (
-                <Money paise={yearChange} signed className={tone(yearChange)} />
-              ),
-            hint: yearChange === null ? 'Needs a year' : undefined,
-            title: yearChange === null ? 'Needs the same month a year back closed' : undefined,
           },
           {
             label: 'Savings rate',
@@ -146,129 +125,11 @@ export function NetWorthPage() {
         ]}
       />
 
-      {rows.length > 0 && <NetWorthChart rows={rows} />}
-
-      <section className="space-y-3">
-        <div className="px-1">
-          <h2 className="text-[17px] font-semibold tracking-tight">
-            {existing ? `${monthName} figures` : `Close ${monthName}`}
-          </h2>
-          <p className="text-[13px] text-muted">
-            PocketLog fills in what it knows. Check the rest, then close the month to keep a copy
-            that later edits won’t change.
-          </p>
-        </div>
-        <CloseMonthForm
-          key={`${month}-${existing?.updatedAt ?? 'open'}`}
-          month={month}
-          existingLines={existing ? (existing.lines as Lines) : null}
-          closedAt={existing?.closedAt}
-          sources={{ accounts, transactions, holdings, valuations, loans, loanBalances }}
-          investedBefore={investedBefore}
-        />
-      </section>
-
-      {rows.length === 0 ? (
-        <EmptyState title="Closed months will appear here." />
-      ) : (
-        <History rows={rows} onOpen={setMonth} />
-      )}
-    </AreaShell>
-  )
-}
-
-type Sources = Parameters<typeof computeLines>[1]
-
-function CloseMonthForm({
-  month,
-  existingLines,
-  closedAt,
-  sources,
-  investedBefore,
-}: {
-  month: string
-  existingLines: Lines | null
-  closedAt: string | undefined
-  sources: Sources
-  investedBefore: number
-}) {
-  const computed = useMemo(() => computeLines(month, sources), [month, sources])
-  const start = existingLines ?? computed.lines
-  const [draft, setDraft] = useState<Record<NetWorthBucket, string>>(
-    () =>
-      Object.fromEntries(NET_WORTH_BUCKETS.map((b) => [b, paiseToInput(start[b] ?? 0)])) as never,
-  )
-  const [before, setBefore] = useState(paiseToInput(investedBefore))
-  const [error, setError] = useState('')
-
-  const parsed = emptyLines()
-  let invalid: NetWorthBucket | null = null
-  for (const b of NET_WORTH_BUCKETS) {
-    const v = parseSignedRupees(draft[b] || '0')
-    if (v === null) invalid = b
-    else parsed[b] = v
-  }
-  const summary = summarizeLines(parsed)
-  const beforePaise = parseRupees(before || '0')
-
-  async function close() {
-    if (invalid || beforePaise === null) {
-      setError(
-        invalid ? `Check ${BUCKET_LABELS[invalid]}.` : 'Check the amount invested before tracking.',
-      )
-      return
-    }
-    setError('')
-    await saveInvestedBefore(beforePaise)
-    await saveSnapshot(month, parsed, beforePaise + computed.invested)
-  }
-
-  const hint = (b: NetWorthBucket) => {
-    if (b === 'savings') return 'From your accounts at month end'
-    if (b === 'card_dues') return 'From credit card balances'
-    if (b === 'money_lent' || b === 'home_loan' || b === 'other_loans') return 'From Loans'
-    return 'From Investments'
-  }
-
-  const row = (b: NetWorthBucket) => {
-    const auto = computed.lines[b]
-    const changed = parseSignedRupees(draft[b] || '0') !== auto
-    return (
-      <Tr key={b}>
-        <Td>{BUCKET_LABELS[b]}</Td>
-        <Td className="text-[13px] text-muted">{changed ? 'Changed by you' : hint(b)}</Td>
-        <Td className="text-right">
-          <CellInput
-            inputMode="decimal"
-            aria-label={BUCKET_LABELS[b]}
-            value={draft[b]}
-            onChange={(e) => setDraft((d) => ({ ...d, [b]: e.target.value }))}
-            className="text-right"
-          />
-        </Td>
-        <Td className="w-16 text-right">
-          {changed && (
-            <SmallButton
-              onClick={() => setDraft((d) => ({ ...d, [b]: paiseToInput(auto) }))}
-              title="Use the figure PocketLog worked out"
-            >
-              Reset
-            </SmallButton>
-          )}
-        </Td>
-      </Tr>
-    )
-  }
-
-  const stale = computed.staleHoldings.length + computed.staleLoans.length
-
-  return (
-    <div className="space-y-3">
       {stale > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-surface px-4 py-3 text-[14px]">
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 basis-64">
             {computed.staleHoldings.length > 0 &&
-              `${computed.staleHoldings.length} holding${computed.staleHoldings.length === 1 ? '' : 's'} not updated for ${formatMonth(month).split(' ')[0]}. `}
+              `${computed.staleHoldings.length} holding${computed.staleHoldings.length === 1 ? '' : 's'} not updated for ${monthName}. `}
             {computed.staleLoans.length > 0 &&
               `${computed.staleLoans.length} loan${computed.staleLoans.length === 1 ? '' : 's'} without a balance. `}
             Their last known figures are used.
@@ -287,91 +148,144 @@ function CloseMonthForm({
           </span>
         </div>
       )}
-      <Table minWidth={560}>
-        <thead>
-          <tr>
-            <Th>Assets</Th>
-            <Th className="w-56">Source</Th>
-            <Th className="w-40 text-right" icon={<NumberGlyph />}>
-              {formatMonth(month).split(' ')[0]}
-            </Th>
-            <Th className="w-16" />
-          </tr>
-        </thead>
-        <tbody>{ASSET_BUCKETS.map(row)}</tbody>
-      </Table>
-      <Table minWidth={560}>
-        <thead>
-          <tr>
-            <Th>Liabilities</Th>
-            <Th className="w-56">Source</Th>
-            <Th className="w-40 text-right" icon={<NumberGlyph />}>
-              {formatMonth(month).split(' ')[0]}
-            </Th>
-            <Th className="w-16" />
-          </tr>
-        </thead>
-        <tbody>{LIABILITY_BUCKETS.map(row)}</tbody>
-      </Table>
 
-      <Card className="flex flex-wrap items-center gap-x-8 gap-y-3 p-4">
-        <Total label="Assets" paise={summary.assets} />
-        <Total label="Liabilities" paise={summary.liabilities} />
-        <Total label="Net worth" paise={summary.netWorth} strong />
-        <label className="ml-auto flex items-center gap-2 text-[13px] text-muted">
-          Invested before PocketLog
-          <TextInput
-            inputMode="decimal"
-            value={before}
-            onChange={(e) => setBefore(e.target.value)}
-            className="h-8 w-32 text-right text-[14px]"
-          />
-        </label>
-      </Card>
-
-      {error && (
-        <p role="alert" className="px-1 text-[13px] text-negative">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button className="h-10 px-5" onClick={() => void close()}>
-          {closedAt
-            ? `Update ${formatMonth(month).split(' ')[0]}`
-            : `Close ${formatMonth(month).split(' ')[0]}`}
-        </Button>
-        {closedAt && (
-          <>
+      <section className="space-y-3">
+        {items.length === 0 ? (
+          <EmptyState title="Add an account, investment or loan to see your net worth." />
+        ) : (
+          <WorthTable items={items} hrefOf={hrefOf} />
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button
+            className="h-10 px-5"
+            onClick={() =>
+              void saveSnapshot(
+                month,
+                computed.lines,
+                computed.items,
+                investedBefore + computed.invested,
+              )
+            }
+          >
+            {existing ? `Update ${monthName}` : `Close ${monthName}`}
+          </Button>
+          {existing && (
             <Button variant="ghost" onClick={() => void reopenMonth(month)}>
               Reopen
             </Button>
-            <span className="text-[13px] text-muted">
-              Closed{' '}
-              {new Date(closedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-            </span>
-          </>
-        )}
-      </div>
-    </div>
+          )}
+          <span className="text-[13px] text-muted">
+            {existing
+              ? `Closed ${new Date(existing.closedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}. Later edits don’t change these figures; Update keeps today’s instead.`
+              : 'Closing keeps a copy of these figures that later edits won’t change.'}
+          </span>
+        </div>
+      </section>
+
+      {rows.length > 0 && <History rows={rows} onOpen={setMonth} />}
+    </AreaShell>
   )
 }
 
-function Total({
-  label,
-  paise,
-  strong = false,
+/** Everything you have and owe, one row per group; open a group to see what is in it. */
+function WorthTable({
+  items,
+  hrefOf,
 }: {
-  label: string
-  paise: number
-  strong?: boolean
+  items: readonly WorthItem[]
+  hrefOf: (item: WorthItem) => string | null
 }) {
+  const [open, setOpen] = useState<ReadonlySet<WorthGroup>>(() => new Set())
+  const toggle = (group: WorthGroup) =>
+    setOpen((groups) => {
+      const next = new Set(groups)
+      if (next.has(group)) next.delete(group)
+      else next.add(group)
+      return next
+    })
+  const groups = WORTH_GROUPS.flatMap((group) => {
+    const members = items.filter((i) => i.group === group)
+    return members.length > 0 ? [{ group, members }] : []
+  })
+  const worth = total(items)
+
   return (
-    <div>
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className={cx('tabular-nums', strong ? 'text-[20px] font-semibold' : 'text-[16px]')}>
-        <Money paise={paise} />
-      </div>
-    </div>
+    <Table minWidth={300}>
+      <thead>
+        <tr>
+          <Th icon={<TextGlyph />}>What you have and owe</Th>
+          <Th className="w-32 sm:w-44" icon={<NumberGlyph />}>
+            Amount
+          </Th>
+        </tr>
+      </thead>
+      <tbody>
+        {groups.map(({ group, members }) => {
+          const sum = total(members)
+          return (
+            <Fragment key={group}>
+              <Tr onClick={() => toggle(group)}>
+                <Td className="font-medium">
+                  <button
+                    type="button"
+                    aria-expanded={open.has(group)}
+                    className="flex items-center gap-1.5 text-left"
+                  >
+                    <ChevronRightIcon
+                      width={14}
+                      height={14}
+                      color="currentColor"
+                      className={cx(
+                        'shrink-0 text-muted transition-transform',
+                        open.has(group) && 'rotate-90',
+                      )}
+                    />
+                    {WORTH_GROUP_LABELS[group]}
+                    <span className="text-[12.5px] font-normal text-muted">{members.length}</span>
+                  </button>
+                </Td>
+                <Td className={cx('text-right font-medium', sum < 0 && 'text-negative')}>
+                  <Money paise={sum} />
+                </Td>
+              </Tr>
+              {open.has(group) &&
+                members.map((item) => {
+                  const href = hrefOf(item)
+                  return (
+                    <Tr key={item.id}>
+                      <Td className="max-w-0">
+                        <div className="flex items-center gap-2 pl-6">
+                          {href ? (
+                            <Link href={href} className="min-w-0 truncate hover:underline">
+                              {item.name}
+                            </Link>
+                          ) : (
+                            <span className="min-w-0 truncate">{item.name}</span>
+                          )}
+                          {item.asOf && (
+                            <span className="shrink-0 text-[12.5px] text-muted">
+                              as of {formatMonth(item.asOf).slice(0, 3)}
+                            </span>
+                          )}
+                        </div>
+                      </Td>
+                      <Td className="text-right text-muted">
+                        <Money paise={item.paise} />
+                      </Td>
+                    </Tr>
+                  )
+                })}
+            </Fragment>
+          )
+        })}
+        <Tr>
+          <Td className="font-semibold">Net worth</Td>
+          <Td className={cx('text-right font-semibold', worth < 0 && 'text-negative')}>
+            <Money paise={worth} />
+          </Td>
+        </Tr>
+      </tbody>
+    </Table>
   )
 }
 

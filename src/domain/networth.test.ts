@@ -4,6 +4,7 @@ import {
   changeOver,
   computeLines,
   emptyLines,
+  itemsFromLines,
   savingsRate,
   snapshotRows,
   summarizeLines,
@@ -128,6 +129,64 @@ describe('computeLines', () => {
     expect(later.lines).toMatchObject({ stock: 0, other_loans: 0 })
     expect(later.staleHoldings).toEqual([])
     expect(later.staleLoans).toEqual([])
+  })
+})
+
+describe('net worth items', () => {
+  const sources = {
+    accounts: [
+      makeAccount({ id: 'hdfc', name: 'HDFC', openingBalance: 10_000_00 }),
+      makeAccount({ id: 'card', name: 'Card', type: 'credit_card', openingBalance: -2_000_00 }),
+      makeAccount({ id: 'groww', name: 'Groww', type: 'investment', openingBalance: 5_000_00 }),
+      makeAccount({ id: 'old', name: 'Old', archived: true, openingBalance: 0 }),
+    ],
+    transactions: [],
+    holdings: [holding('mf', 'mutual_fund'), holding('house', 'property')],
+    valuations: [val('mf', '2026-10', 90, 400_00), val('house', '2026-11', 0, 50_000_00)],
+    loans: [loan('car', { kind: 'car' }), loan('rohan', { direction: 'owed' })],
+    loanBalances: [bal('car', '2026-11', 3_000_00), bal('rohan', '2026-11', 100_00)],
+  }
+
+  it('lists each account, holding and loan, with what you owe negative', () => {
+    const { items } = computeLines('2026-11', sources)
+    expect(items.map((i) => [i.group, i.id, i.paise])).toEqual([
+      ['other', 'house', 50_000_00],
+      ['accounts', 'hdfc', 10_000_00],
+      ['loans', 'car', -3_000_00],
+      ['cards', 'card', -2_000_00],
+      ['investments', 'mf', 400_00],
+      ['lent', 'rohan', 100_00],
+    ])
+  })
+
+  it('counts a card in credit as money you have', () => {
+    const inCredit = {
+      ...sources,
+      accounts: [makeAccount({ id: 'card', type: 'credit_card', openingBalance: 300_00 })],
+    }
+    const { items, lines } = computeLines('2026-11', inCredit)
+    expect(lines).toMatchObject({ savings: 300_00, card_dues: 0 })
+    expect(items.find((i) => i.id === 'card')?.paise).toBe(300_00)
+  })
+
+  it('adds up to the same net worth as the lines', () => {
+    const { items, lines } = computeLines('2026-11', sources)
+    expect(items.reduce((sum, i) => sum + i.paise, 0)).toBe(summarizeLines(lines).netWorth)
+  })
+
+  it('marks figures carried from an earlier month', () => {
+    const { items } = computeLines('2026-11', sources)
+    expect(items.find((i) => i.id === 'mf')?.asOf).toBe('2026-10')
+    expect(items.find((i) => i.id === 'house')?.asOf).toBeUndefined()
+  })
+
+  it('rebuilds lines for months closed before items were kept', () => {
+    const lines = { ...emptyLines(), savings: 500, mutual_fund: 200, card_dues: 50 }
+    expect(itemsFromLines(lines)).toEqual([
+      { group: 'accounts', id: 'savings', name: 'Savings accounts', paise: 500 },
+      { group: 'investments', id: 'mutual_fund', name: 'Mutual funds', paise: 200 },
+      { group: 'cards', id: 'card_dues', name: 'Credit card dues', paise: -50 },
+    ])
   })
 })
 

@@ -30,7 +30,6 @@ export const PLAN_AREA: Area = {
   pages: [
     { href: '/plan/budgets', label: 'Budgets', monthly: true },
     { href: '/plan/allocation', label: 'Allocation' },
-    { href: '/plan/emergency-fund', label: 'Emergency fund' },
     { href: '/plan/subscriptions', label: 'Recurring', also: ['/plan/insurance'] },
   ],
 }

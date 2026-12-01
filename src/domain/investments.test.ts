@@ -144,17 +144,6 @@ describe('allocation', () => {
     expect(mix[1]!.status).toBeNull()
   })
 
-  it('leaves emergency money out of the mix', () => {
-    const rows = holdingRows(
-      [holding('a', 'equity', { groupId: 'g' }), holding('liquid', 'debt', { emergency: true })],
-      [val('a', '2026-11', 0, 100_00), val('liquid', '2026-11', 0, 900_00)],
-    )
-    const { rows: mix, total } = allocation(rows, [group('g', 10000, 0)])
-    expect(total).toBe(100_00)
-    expect(mix).toHaveLength(1)
-    expect(mix[0]).toMatchObject({ actualBps: 10000, status: 'on' })
-  })
-
   it('has no percentages when there is nothing', () => {
     const { rows } = allocation([], [group('a', 10000, 0)])
     expect(rows.every((r) => r.actualBps === null && r.status === null)).toBe(true)

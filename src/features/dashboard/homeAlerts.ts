@@ -94,7 +94,7 @@ export function useHomeAlerts(): HomeAlerts | undefined {
     alerts.wealth.push({
       key: 'close',
       href: `/wealth/net-worth?month=${lastMonth}`,
-      text: `Close ${formatMonth(lastMonth).split(' ')[0]} to update`,
+      text: `Close ${formatMonth(lastMonth).split(' ')[0]} to keep a record`,
     })
   }
 

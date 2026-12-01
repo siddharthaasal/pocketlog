@@ -19,7 +19,6 @@ export type HoldingInput = Pick<Holding, 'name' | 'kind' | 'assetClass'> &
       | 'platform'
       | 'accountId'
       | 'groupId'
-      | 'emergency'
       | 'isin'
       | 'folio'
       | 'interestRate'
