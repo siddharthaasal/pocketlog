@@ -74,11 +74,9 @@ function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: Alloc
   const { rows: mix, total } = allocation(rows, groups)
   const byId = new Map(mix.filter((r) => r.group).map((r) => [r.group!.id, r]))
   const ungrouped = mix.find((r) => r.group === null)
-  const emergency = rows.filter((r) => r.holding.emergency && r.value > 0)
   // Holdings under each group, biggest first; NONE collects those in no group.
   const members = new Map<string, HoldingRow[]>()
   for (const r of [...rows].sort((a, b) => b.value - a.value)) {
-    if (r.holding.emergency) continue
     const key = byId.has(r.holding.groupId ?? '') ? r.holding.groupId! : NONE
     members.set(key, [...(members.get(key) ?? []), r])
   }
@@ -204,8 +202,6 @@ function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: Alloc
             Your investment mix today against the targets you set. Open a group to see its holdings
             and move them; anything in No group counts towards no target. A group is flagged once it
             is 2 points off, or a fifth of its target if that is less.
-            {emergency.length > 0 &&
-              ` Emergency money (${emergency.map((r) => r.holding.name).join(', ')}) isn’t counted.`}
           </p>
         </div>
         {editing ? (

@@ -1,65 +1,102 @@
 import type { ReactNode } from 'react'
 import { Link } from 'wouter'
 import { Card, Money, SectionTitle } from '../../components/ui'
-import { useBalances, useSnapshots } from '../../data/hooks'
+import { useMemo } from 'react'
+import {
+  useAccounts,
+  useAllTransactions,
+  useBalances,
+  useHoldings,
+  useLoanBalances,
+  useLoans,
+  useValuations,
+} from '../../data/hooks'
 import { totalBalance } from '../../domain/balances'
-import { snapshotRows } from '../../domain/networth'
-import { formatMonth } from '../../lib/dates'
-import { monthsText, useEmergencyFund } from '../plan/emergencyFund'
+import { valuationAt } from '../../domain/investments'
+import { computeLines, summarizeLines } from '../../domain/networth'
+import { currentMonth, formatMonth } from '../../lib/dates'
 import { AlertRows } from './AlertRows'
 import type { Alert, HomeAlerts } from './homeAlerts'
 
 /** Whole rupees: these are glances, not ledgers. */
 const rupees = (paise: number) => Math.round(paise / 100) * 100
 
-/** Where your money stands today: three figures, each with what needs doing about it. */
+/** Where your money stands today: two figures, each with what needs doing about it. */
 export function WhereYouStand({ alerts }: { alerts: HomeAlerts }) {
+  const accounts = useAccounts()
   const balances = useBalances()
-  const snapshots = useSnapshots()
-  const fund = useEmergencyFund()
-  if (!balances || !snapshots || fund === undefined) return null
+  const today = useNetWorthToday()
+  if (!accounts || !balances || !today) return null
 
-  const rows = snapshotRows(snapshots)
-  const latest = rows[rows.length - 1]
-  const gap = fund ? fund.cover.months - fund.target : 0
+  // Money moved into an investment account is counted in Investments at its value there,
+  // so the account's running balance isn't money you hold in accounts.
+  const inAccounts = totalBalance(
+    new Map(
+      accounts.filter((a) => a.type !== 'investment').map((a) => [a.id, balances.get(a.id) ?? 0]),
+    ),
+  )
 
   return (
     <section>
       <SectionTitle>Where you stand</SectionTitle>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
         <StandCard
           href="/accounts"
           label="In accounts"
           hint="Today"
           alerts={alerts.accounts}
-          value={<Money paise={rupees(totalBalance(balances))} />}
+          value={<Money paise={rupees(inAccounts)} />}
         />
         <StandCard
           href="/wealth/net-worth"
           label="Net worth"
           hint={
-            latest ? `End of ${formatMonth(latest.month).slice(0, 3)}` : 'Close a month to start'
+            today.valuesFrom
+              ? `Today · investments as of ${formatMonth(today.valuesFrom).slice(0, 3)}`
+              : 'Today'
           }
           alerts={alerts.wealth}
-          value={latest ? <Money paise={rupees(latest.summary.netWorth)} /> : '-'}
-        />
-        <StandCard
-          href="/plan/emergency-fund"
-          label="Emergency fund"
-          hint={fund ? `Target ${fund.target} months` : 'Needs a month of spending'}
-          alerts={[]}
-          value={fund ? monthsText(fund.cover.months) : '-'}
-          note={
-            fund
-              ? gap >= 0
-                ? `${monthsText(gap)} above target`
-                : `${monthsText(-gap)} short of target`
-              : undefined
-          }
+          value={<Money paise={rupees(today.netWorth)} />}
         />
       </div>
     </section>
   )
+}
+
+/**
+ * Net worth worked out now, the way the Net worth page does for a month that isn't closed:
+ * account balances today, the latest value of each investment and the latest loan balances.
+ * `valuesFrom` is the oldest month an investment value comes from, when one is older.
+ */
+function useNetWorthToday() {
+  const accounts = useAccounts()
+  const transactions = useAllTransactions()
+  const holdings = useHoldings()
+  const valuations = useValuations()
+  const loans = useLoans()
+  const loanBalances = useLoanBalances()
+  return useMemo(() => {
+    if (!accounts || !transactions || !holdings || !valuations || !loans || !loanBalances) {
+      return undefined
+    }
+    const month = currentMonth()
+    const { lines } = computeLines(month, {
+      accounts,
+      transactions,
+      holdings,
+      valuations,
+      loans,
+      loanBalances,
+    })
+    const months = holdings
+      .filter((h) => !h.deletedAt && !h.archived)
+      .flatMap((h) => valuationAt(h.id, valuations, month)?.month ?? [])
+    const oldest = months.reduce<string | null>((a, m) => (a === null || m < a ? m : a), null)
+    return {
+      netWorth: summarizeLines(lines).netWorth,
+      valuesFrom: oldest !== null && oldest < month ? oldest : null,
+    }
+  }, [accounts, transactions, holdings, valuations, loans, loanBalances])
 }
 
 function StandCard({

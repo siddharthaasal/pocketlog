@@ -122,7 +122,6 @@ export function liveGroups(groups: readonly AllocationGroup[]): AllocationGroup[
 /**
  * Actual mix against your groups' targets. Holdings with no group, or whose group was deleted,
  * share one "No group" row (only when they are worth something) and still count in the total.
- * Emergency money isn't part of the mix at all.
  */
 export function allocation(
   rows: readonly HoldingRow[],
@@ -133,7 +132,7 @@ export function allocation(
   const byGroup = new Map<string, number>(live.map((g) => [g.id, 0]))
   let ungrouped = 0
   for (const r of rows) {
-    if (r.holding.archived || r.holding.emergency) continue
+    if (r.holding.archived) continue
     const id = r.holding.groupId
     if (id !== undefined && byGroup.has(id)) byGroup.set(id, byGroup.get(id)! + r.value)
     else ungrouped += r.value

@@ -14,6 +14,8 @@ import {
   type NetWorthSnapshot,
   type Transaction,
   type Valuation,
+  type WorthGroup,
+  type WorthItem,
 } from './types'
 
 export type Lines = Record<NetWorthBucket, number>
@@ -117,8 +119,50 @@ export interface Sources {
   loanBalances: readonly LoanBalance[]
 }
 
+export const WORTH_GROUP_LABELS: Record<WorthGroup, string> = {
+  accounts: 'Accounts',
+  investments: 'Investments',
+  other: 'Property and other assets',
+  lent: 'Money lent',
+  cards: 'Credit cards',
+  loans: 'Loans',
+}
+
+const GROUP_OF_BUCKET: Record<NetWorthBucket, WorthGroup> = {
+  savings: 'accounts',
+  fd: 'investments',
+  mutual_fund: 'investments',
+  stock: 'investments',
+  epf: 'investments',
+  ppf: 'investments',
+  nps: 'investments',
+  gold: 'investments',
+  crypto: 'investments',
+  property: 'other',
+  other_assets: 'other',
+  money_lent: 'lent',
+  home_loan: 'loans',
+  other_loans: 'loans',
+  card_dues: 'cards',
+}
+
+/**
+ * Lines for a month closed before items were kept: one per bucket that has a figure, so the
+ * table can still show where the total came from.
+ */
+export function itemsFromLines(lines: Partial<Lines>): WorthItem[] {
+  return NET_WORTH_BUCKETS.flatMap((b) => {
+    const value = lines[b] ?? 0
+    if (value === 0) return []
+    const paise = LIABILITY_BUCKETS.includes(b) ? -value : value
+    return [{ group: GROUP_OF_BUCKET[b], id: b, name: BUCKET_LABELS[b], paise }]
+  })
+}
+
 export interface Computed {
   lines: Lines
+  /** Every account, holding and loan behind the lines, biggest first within each group. */
+  items: WorthItem[]
   /** Put into investment holdings by that month, from valuations (property and other assets excluded). */
   invested: number
   /** Holdings with no value entered for exactly this month (carried forward or missing). */
@@ -133,13 +177,19 @@ export interface Computed {
  */
 export function computeLines(month: string, s: Sources): Computed {
   const lines = emptyLines()
+  const items: WorthItem[] = []
   const end = lastDayOf(month)
 
   for (const a of s.accounts) {
-    if (a.deletedAt) continue
+    // Money in an investment account is counted at its value in Investments instead.
+    if (a.deletedAt || a.type === 'investment') continue
     const balance = balanceOn(a, s.transactions, end)
-    if (a.type === 'credit_card') lines.card_dues += Math.max(0, -balance)
-    else if (a.type !== 'investment') lines.savings += balance
+    const card = a.type === 'credit_card'
+    // What a card is owed is a due; a card in credit (paid more than spent) is money you have.
+    if (card && balance < 0) lines.card_dues -= balance
+    else lines.savings += balance
+    if (a.archived && balance === 0) continue
+    items.push({ group: card ? 'cards' : 'accounts', id: a.id, name: a.name, paise: balance })
   }
 
   const staleHoldings: Holding[] = []
@@ -153,6 +203,13 @@ export function computeLines(month: string, s: Sources): Computed {
     if (!exact) staleHoldings.push(h)
     const bucket = bucketOfKind(h.kind)
     lines[bucket] += v.value
+    items.push({
+      group: GROUP_OF_BUCKET[bucket],
+      id: h.id,
+      name: h.name,
+      paise: v.value,
+      ...(!exact && { asOf: v.month }),
+    })
     // Growth compares investments with what went into them, so property and other assets
     // (which aren't counted as investments) must not count towards what was put in.
     if (INVESTMENT_BUCKETS.includes(bucket)) invested += v.invested
@@ -165,12 +222,21 @@ export function computeLines(month: string, s: Sources): Computed {
     const exact = b?.month === month
     if (l.active && !exact) staleLoans.push(l)
     if (!b || (!l.active && !exact)) continue
-    if (l.direction === 'owed') lines.money_lent += b.outstanding
+    const owed = l.direction === 'owed'
+    if (owed) lines.money_lent += b.outstanding
     else if (l.kind === 'home') lines.home_loan += b.outstanding
     else lines.other_loans += b.outstanding
+    items.push({
+      group: owed ? 'lent' : 'loans',
+      id: l.id,
+      name: l.name,
+      paise: owed ? b.outstanding : -b.outstanding,
+      ...(!exact && { asOf: b.month }),
+    })
   }
 
-  return { lines, invested, staleHoldings, staleLoans }
+  items.sort((a, b) => Math.abs(b.paise) - Math.abs(a.paise))
+  return { lines, items, invested, staleHoldings, staleLoans }
 }
 
 export interface SnapshotRow {

@@ -23,7 +23,6 @@ import { SubscriptionsPage } from '../features/plan/SubscriptionsPage'
 import { InsurancePage } from '../features/plan/InsurancePage'
 import { PolicyEditPage } from '../features/plan/PolicyEditPage'
 import { AllocationPage } from '../features/plan/AllocationPage'
-import { EmergencyFundPage } from '../features/plan/EmergencyFundPage'
 import { NetWorthPage } from '../features/wealth/NetWorthPage'
 import { Layout } from './Layout'
 
@@ -44,7 +43,6 @@ export function App() {
         </Route>
         <Route path="/plan/budgets" component={BudgetsPage} />
         <Route path="/plan/allocation" component={AllocationPage} />
-        <Route path="/plan/emergency-fund" component={EmergencyFundPage} />
         <Route path="/plan/subscriptions" component={SubscriptionsPage} />
         <Route path="/plan/subscriptions/:id" component={SubscriptionEditPage} />
         <Route path="/plan/insurance" component={InsurancePage} />

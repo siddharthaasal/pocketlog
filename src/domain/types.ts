@@ -225,7 +225,7 @@ export const holdingSchema = z.object({
   accountId: id.optional(),
   /** The allocation group it counts towards. None, or a deleted group, means "No group". */
   groupId: id.optional(),
-  /** Money kept for emergencies, like a liquid fund: counts towards the emergency fund on Home and is left out of Allocation. */
+  /** Was the emergency-money flag; no longer used, kept so older backups still load. */
   emergency: z.boolean().optional(),
   /** Set by an import, so the next one finds this holding again: ISIN for shares and ETFs, folio for funds. */
   isin: z
@@ -374,6 +374,23 @@ export const NET_WORTH_BUCKETS = [
 ] as const
 export type NetWorthBucket = (typeof NET_WORTH_BUCKETS)[number]
 
+/** The groups of the Net worth table, in the order they are shown. */
+export const WORTH_GROUPS = ['accounts', 'investments', 'other', 'lent', 'cards', 'loans'] as const
+export type WorthGroup = (typeof WORTH_GROUPS)[number]
+
+/** One line of a net worth: an account, a holding or a loan. */
+export const worthItemSchema = z.object({
+  group: z.enum(WORTH_GROUPS),
+  /** The account, holding or loan it came from. */
+  id,
+  name: z.string(),
+  /** Signed: what you owe is negative. */
+  paise,
+  /** The month its figure is from, when older than the month it counts towards. */
+  asOf: month.optional(),
+})
+export type WorthItem = z.output<typeof worthItemSchema>
+
 /** A closed month, frozen so later edits to a loan or holding don't rewrite history. */
 export const netWorthSnapshotSchema = z.object({
   ...recordMeta,
@@ -382,6 +399,8 @@ export const netWorthSnapshotSchema = z.object({
   /** Paise per bucket. Liabilities are positive numbers; savings can be negative (overdraft). */
   lines: z.record(z.enum(NET_WORTH_BUCKETS), paise),
   totalInvested: paise.nonnegative(),
+  /** Each account, holding and loan as it stood. Months closed before these were kept have none. */
+  items: z.array(worthItemSchema).optional(),
   closedAt: timestamp,
 })
 
