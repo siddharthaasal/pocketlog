@@ -33,6 +33,7 @@ import {
   investedInMonth,
   groupTargetsTotal,
   latestValuations,
+  parsePercentBps,
   totalRows,
   xirr,
   type AllocationRow,
@@ -398,9 +399,9 @@ function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: Alloc
   const drafts = (): GroupDraft[] | null => {
     const out: GroupDraft[] = []
     for (const d of draft) {
-      const n = Number(d.target.trim() === '' ? 0 : d.target)
-      if (!Number.isFinite(n) || n < 0 || n > 100) return null
-      out.push({ ...(d.id && { id: d.id }), name: d.name.trim(), target: Math.round(n * 100) })
+      const target = parsePercentBps(d.target)
+      if (target === null) return null
+      out.push({ ...(d.id && { id: d.id }), name: d.name.trim(), target })
     }
     return out
   }
@@ -417,7 +418,7 @@ function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: Alloc
 
   async function save() {
     const next = drafts()
-    if (!next) return setError('Enter each target as a percent from 0 to 100.')
+    if (!next) return setError('Enter each target as a percent from 0 to 100, like 60 or 12.5.')
     const problem = allocationProblem(next)
     if (problem) return setError(problem)
     await saveAllocation(next)
@@ -458,7 +459,13 @@ function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: Alloc
             <span
               className={cx('text-[13px]', draftTotal === 10000 ? 'text-muted' : 'text-negative')}
             >
-              Total {draftTotal === null ? '-' : bpsText(draftTotal)}
+              {draftTotal === null
+                ? 'Check the targets'
+                : draftTotal === 10000
+                  ? 'Adds up to 100%'
+                  : draftTotal < 10000
+                    ? `${bpsText(10000 - draftTotal)} left to assign`
+                    : `${bpsText(draftTotal - 10000)} over 100%`}
             </span>
             <Button
               variant="ghost"
@@ -517,14 +524,21 @@ function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: Alloc
                     />
                   </Td>
                   <Td className="text-right">
-                    <CellInput
-                      inputMode="decimal"
-                      aria-label={`Target for ${d.name || 'new group'}`}
-                      value={d.target}
-                      placeholder="0"
-                      onChange={(e) => change(d.key, 'target', e.target.value)}
-                      className="text-right"
-                    />
+                    <div className="flex items-center">
+                      <CellInput
+                        inputMode="decimal"
+                        aria-label={`Target for ${d.name || 'new group'} in percent`}
+                        aria-invalid={parsePercentBps(d.target) === null}
+                        value={d.target}
+                        placeholder="0"
+                        onChange={(e) => change(d.key, 'target', e.target.value.replace(/%/g, ''))}
+                        className={cx(
+                          'min-w-0 text-right',
+                          parsePercentBps(d.target) === null && 'text-negative',
+                        )}
+                      />
+                      <span className="pl-0.5 text-muted">%</span>
+                    </div>
                   </Td>
                   {figures(d.id ? byId.get(d.id) : undefined)}
                   <Td>
@@ -593,7 +607,18 @@ function AllocationSection({ rows, groups }: { rows: HoldingRow[]; groups: Alloc
           )}
           <Tr>
             <Td className="font-medium">Total</Td>
-            <Td className="text-right text-muted">{bpsText(groupTargetsTotal(groups))}</Td>
+            <Td
+              className={cx(
+                'text-right',
+                editing && draftTotal !== 10000 ? 'text-negative' : 'text-muted',
+              )}
+            >
+              {editing
+                ? draftTotal === null
+                  ? '-'
+                  : bpsText(draftTotal)
+                : bpsText(groupTargetsTotal(groups))}
+            </Td>
             <Td className="text-right font-medium">
               <Money paise={total} />
             </Td>

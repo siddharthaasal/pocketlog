@@ -12,6 +12,7 @@ import {
   investedInMonth,
   lastDayOf,
   latestValuations,
+  parsePercentBps,
   totalRows,
   xirr,
 } from './investments'
@@ -170,6 +171,19 @@ describe('allocation', () => {
       ]),
     ).toMatch(/two groups/)
     expect(allocationProblem([{ name: 'Gold', target: 9000 }])).toMatch(/100%/)
+  })
+
+  it('reads typed targets with or without a percent sign', () => {
+    expect(parsePercentBps('60')).toBe(6000)
+    expect(parsePercentBps('60%')).toBe(6000)
+    expect(parsePercentBps(' 12.5 % ')).toBe(1250)
+    expect(parsePercentBps('.25')).toBe(25)
+    expect(parsePercentBps('')).toBe(0)
+    expect(parsePercentBps('100')).toBe(10000)
+    expect(parsePercentBps('100.5')).toBeNull()
+    expect(parsePercentBps('12.345')).toBeNull()
+    expect(parsePercentBps('-5')).toBeNull()
+    expect(parsePercentBps('abc')).toBeNull()
   })
 })
 
