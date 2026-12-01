@@ -176,6 +176,18 @@ export interface GroupDraft {
   target: number
 }
 
+/**
+ * Reads a typed target as basis points: "60", "60%", "12.5 %" and "" (0) all work. Null when it
+ * isn't a percent from 0 to 100 with at most two decimals.
+ */
+export function parsePercentBps(input: string): number | null {
+  const cleaned = input.replace(/\s/g, '').replace(/%$/, '')
+  if (cleaned === '') return 0
+  if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return null
+  const bps = Math.round(Number(cleaned) * 100)
+  return bps <= 10000 ? bps : null
+}
+
 /** Why an edited Allocation table can't be saved, or null when it can. */
 export function allocationProblem(drafts: readonly GroupDraft[]): string | null {
   const names = new Set<string>()
