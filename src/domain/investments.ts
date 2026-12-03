@@ -93,12 +93,22 @@ export interface AllocationRow {
   /** Null for the row that collects holdings in no group. */
   group: AllocationGroup | null
   value: number
-  /** Share of the total in basis points, or null when there is nothing to share. */
+  /**
+   * Share of the total in basis points, or null when there is nothing to share. Null for No
+   * group, which is outside the total.
+   */
   actualBps: number | null
   /** Null for the No group row, which has no target. */
   targetBps: number | null
   /** actual − target, in basis points. */
   gapBps: number | null
+  /** What the target share of today's total comes to, in paise. Null for No group. */
+  targetValue: number | null
+  /**
+   * value − targetValue, in paise: above zero is more than the target, below zero is short.
+   * Moving these amounts between groups, with the total unchanged, puts each on target.
+   */
+  gapValue: number | null
   status: 'over' | 'under' | 'on' | null
 }
 
@@ -121,7 +131,8 @@ export function liveGroups(groups: readonly AllocationGroup[]): AllocationGroup[
 
 /**
  * Actual mix against your groups' targets. Holdings with no group, or whose group was deleted,
- * share one "No group" row (only when they are worth something) and still count in the total.
+ * share one "No group" row (only when they are worth something) and are left out of the total,
+ * so the targets share out only the money they describe.
  */
 export function allocation(
   rows: readonly HoldingRow[],
@@ -137,32 +148,43 @@ export function allocation(
     if (id !== undefined && byGroup.has(id)) byGroup.set(id, byGroup.get(id)! + r.value)
     else ungrouped += r.value
   }
-  const total = [...byGroup.values()].reduce((a, b) => a + b, ungrouped)
+  const total = [...byGroup.values()].reduce((a, b) => a + b, 0)
   const share = (value: number) => (total === 0 ? null : Math.round((value / total) * 10000))
 
   const out: AllocationRow[] = live.map((group) => {
     const value = byGroup.get(group.id) ?? 0
     const actualBps = share(value)
-    if (actualBps === null) {
-      return { group, value, actualBps, targetBps: group.target, gapBps: null, status: null }
-    }
+    const targetValue = targetAmount(total, group.target)
+    const gapValue = gapAmount(value, targetValue)
+    const base = { group, value, actualBps, targetBps: group.target, targetValue, gapValue }
+    if (actualBps === null) return { ...base, gapBps: null, status: null }
     const gapBps = actualBps - group.target
     const allowed = allowedGap(group.target, tolerance)
     const status = gapBps > allowed ? 'over' : gapBps < -allowed ? 'under' : 'on'
-    return { group, value, actualBps, targetBps: group.target, gapBps, status }
+    return { ...base, gapBps, status }
   })
   if (ungrouped > 0) {
     out.push({
       group: null,
       value: ungrouped,
-      actualBps: share(ungrouped),
+      actualBps: null,
       targetBps: null,
       gapBps: null,
+      targetValue: null,
+      gapValue: null,
       status: null,
     })
   }
   return { rows: out, total }
 }
+
+/** A target share of a total, in paise. A guide, so whole rupees. */
+export const targetAmount = (total: number, targetBps: number) =>
+  Math.round((total * targetBps) / 10000 / 100) * 100
+
+/** How far a worth is from its target amount, in whole rupees (as paise). */
+export const gapAmount = (value: number, targetValue: number) =>
+  Math.round((value - targetValue) / 100) * 100
 
 export const groupTargetsTotal = (groups: readonly AllocationGroup[]) =>
   liveGroups(groups).reduce((sum, g) => sum + g.target, 0)

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'wouter'
 import {
   CalendarGlyph,
@@ -13,6 +13,7 @@ import {
   Th,
   Tr,
 } from '../../components/table'
+import { useColumns, type ColumnDef } from '../../components/columns'
 import { Button, EmptyState, Loading, Money } from '../../components/ui'
 import {
   useAccounts,
@@ -162,6 +163,46 @@ export function InvestmentsPage() {
   )
 }
 
+type HoldingKey =
+  'holding' | 'type' | 'group' | 'invested' | 'worth' | 'gain' | 'gainPct' | 'perYear' | 'asOf'
+
+const COLUMNS: readonly ColumnDef<HoldingKey>[] = [
+  { key: 'holding', label: 'Holding', locked: true },
+  { key: 'type', label: 'Type' },
+  { key: 'group', label: 'Group' },
+  { key: 'invested', label: 'Invested' },
+  { key: 'worth', label: 'Worth' },
+  { key: 'gain', label: 'Gain' },
+  { key: 'gainPct', label: 'Gain %' },
+  { key: 'perYear', label: 'Per year' },
+  { key: 'asOf', label: 'As of' },
+]
+
+/** Header widths in pixels and as classes; the Holding column takes what is left. */
+const WIDTHS: Record<HoldingKey, [number, string]> = {
+  holding: [240, ''],
+  type: [112, 'w-28'],
+  group: [144, 'w-36'],
+  invested: [112, 'w-28'],
+  worth: [112, 'w-28'],
+  gain: [96, 'w-24'],
+  gainPct: [64, 'w-16'],
+  perYear: [80, 'w-20'],
+  asOf: [80, 'w-20'],
+}
+
+const HEADER_ICONS: Record<HoldingKey, ReactNode> = {
+  holding: <TextGlyph />,
+  type: <SelectGlyph />,
+  group: <SelectGlyph />,
+  invested: <NumberGlyph />,
+  worth: <NumberGlyph />,
+  gain: <NumberGlyph />,
+  gainPct: <NumberGlyph />,
+  perYear: <NumberGlyph />,
+  asOf: <CalendarGlyph />,
+}
+
 const shortMonth = (m: string) => `${formatMonth(m).slice(0, 3)} ${m.slice(0, 4)}`
 
 const formatMoneyShort = (paise: number) => `₹${Math.round(paise / 100).toLocaleString('en-IN')}`
@@ -185,6 +226,11 @@ function HoldingsTable({
   const [editing, setEditing] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, { invested: string; value: string }>>({})
   const [error, setError] = useState('')
+  const columns = useColumns('holdings', COLUMNS)
+  // Updating values needs both amounts on screen.
+  const cols = COLUMNS.filter(
+    (c) => columns.shown(c.key) || (editing && (c.key === 'invested' || c.key === 'worth')),
+  )
   const latest = latestValuations(valuations)
   const groupIds = new Set(groups.map((g) => g.id))
 
@@ -259,9 +305,12 @@ function HoldingsTable({
             </Button>
           </div>
         ) : (
-          <Button variant="secondary" className="h-8 px-3 text-[13.5px]" onClick={startEditing}>
-            Update values for {formatMonth(month).split(' ')[0]}
-          </Button>
+          <div className="flex items-center gap-1">
+            {columns.menu}
+            <Button variant="secondary" className="h-8 px-3 text-[13.5px]" onClick={startEditing}>
+              Update values for {formatMonth(month).split(' ')[0]}
+            </Button>
+          </div>
         )}
       </div>
       {error && (
@@ -269,34 +318,14 @@ function HoldingsTable({
           {error}
         </p>
       )}
-      <Table minWidth={900}>
+      <Table minWidth={cols.reduce((sum, c) => sum + WIDTHS[c.key][0], 0)}>
         <thead>
           <tr>
-            <Th icon={<TextGlyph />}>Holding</Th>
-            <Th className="w-28" icon={<SelectGlyph />}>
-              Type
-            </Th>
-            <Th className="w-36" icon={<SelectGlyph />}>
-              Group
-            </Th>
-            <Th className="w-28" icon={<NumberGlyph />}>
-              Invested
-            </Th>
-            <Th className="w-28" icon={<NumberGlyph />}>
-              Worth
-            </Th>
-            <Th className="w-24" icon={<NumberGlyph />}>
-              Gain
-            </Th>
-            <Th className="w-16" icon={<NumberGlyph />}>
-              Gain %
-            </Th>
-            <Th className="w-20" icon={<NumberGlyph />}>
-              Per year
-            </Th>
-            <Th className="w-20" icon={<CalendarGlyph />}>
-              As of
-            </Th>
+            {cols.map((c) => (
+              <Th key={c.key} className={WIDTHS[c.key][1]} icon={HEADER_ICONS[c.key]}>
+                {c.label}
+              </Th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -310,8 +339,8 @@ function HoldingsTable({
             const yearly = flows.length > 1 ? xirr(flows) : null
             const go = () => navigate(`/wealth/investments/${r.holding.id}`)
             const edit = editing && !r.holding.archived
-            return (
-              <Tr key={r.holding.id} {...(!edit && { onClick: go })}>
+            const cells: Record<HoldingKey, ReactNode> = {
+              holding: (
                 <Td className={cx('max-w-0', r.holding.archived && 'text-muted')}>
                   <Link
                     href={`/wealth/investments/${r.holding.id}`}
@@ -321,9 +350,13 @@ function HoldingsTable({
                     {r.holding.name}
                   </Link>
                 </Td>
+              ),
+              type: (
                 <Td>
                   <Tag>{HOLDING_KIND_LABELS[r.holding.kind]}</Tag>
                 </Td>
+              ),
+              group: (
                 <Td onClick={(e) => e.stopPropagation()}>
                   <TagSelect
                     aria-label={`Group for ${r.holding.name}`}
@@ -340,24 +373,41 @@ function HoldingsTable({
                     ))}
                   </TagSelect>
                 </Td>
+              ),
+              invested: (
                 <Td className="text-right">
                   {edit ? input(r.holding.id, 'invested') : <Money paise={r.invested} />}
                 </Td>
+              ),
+              worth: (
                 <Td className="text-right">
                   {edit ? input(r.holding.id, 'value') : <Money paise={r.value} />}
                 </Td>
+              ),
+              gain: (
                 <Td className={cx('text-right', gainClass(r.gain))}>
                   {r.asOf ? <Money paise={r.gain} signed /> : '-'}
                 </Td>
+              ),
+              gainPct: (
                 <Td className={cx('text-right', r.gainPct !== null && gainClass(r.gainPct))}>
                   {percent(r.gainPct)}
                 </Td>
+              ),
+              perYear: (
                 <Td className="text-right">
                   <span title="Annual return, from the transfers you tagged to this holding">
                     {yearly === null ? '-' : percent(yearly * 100)}
                   </span>
                 </Td>
-                <Td className="text-muted">{r.asOf ? shortMonth(r.asOf) : '-'}</Td>
+              ),
+              asOf: <Td className="text-muted">{r.asOf ? shortMonth(r.asOf) : '-'}</Td>,
+            }
+            return (
+              <Tr key={r.holding.id} {...(!edit && { onClick: go })}>
+                {cols.map((c) => (
+                  <Fragment key={c.key}>{cells[c.key]}</Fragment>
+                ))}
               </Tr>
             )
           })}
