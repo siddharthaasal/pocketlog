@@ -23,13 +23,17 @@ export function Th({
   children,
   icon,
   className,
+  title,
 }: {
   children?: ReactNode
   icon?: ReactNode
   className?: string
+  /** Explains the column on hover. */
+  title?: string
 }) {
   return (
     <th
+      title={title}
       className={cx(
         'h-9 border-r border-b border-border px-2 text-left text-[13.5px] font-normal whitespace-nowrap text-muted last:border-r-0',
         className,

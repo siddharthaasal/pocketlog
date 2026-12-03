@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { makeAccount, makeTransfer } from '../test/factories'
 import {
   allocation,
+  targetAmount,
+  gapAmount,
   allocationProblem,
   classShareBps,
   contributedThrough,
@@ -101,6 +103,29 @@ describe('allocation', () => {
     expect(mix[2]).toMatchObject({ value: 19_000_00, actualBps: 1900, status: 'on' })
   })
 
+  it('says how much each group is over or short, in rupees', () => {
+    const rows = holdingRows(
+      [
+        holding('nifty', 'equity', { groupId: 'india' }),
+        holding('sp500', 'equity', { groupId: 'us' }),
+        holding('ppf', 'debt'),
+      ],
+      [
+        val('nifty', '2026-11', 0, 60_000_00),
+        val('sp500', '2026-11', 0, 30_000_00),
+        val('ppf', '2026-11', 0, 10_000_00),
+      ],
+    )
+    const groups = [group('india', 7500, 0), group('us', 2500, 1)]
+    const [india, us, none] = allocation(rows, groups).rows
+    // PPF is in no group, so the targets share out the other ₹90,000.
+    expect(india).toMatchObject({ actualBps: 6667, targetValue: 67_500_00, gapValue: -7_500_00 })
+    expect(us).toMatchObject({ actualBps: 3333, targetValue: 22_500_00, gapValue: 7_500_00 })
+    expect(none).toMatchObject({ group: null, actualBps: null, targetValue: null, gapValue: null })
+    expect(targetAmount(1_000_00, 3333)).toBe(333_00)
+    expect(gapAmount(100_40, 50_00)).toBe(50_00)
+  })
+
   it('flags small targets sooner, and any money in a 0% group', () => {
     const rows = holdingRows(
       [
@@ -121,7 +146,7 @@ describe('allocation', () => {
     expect(zero).toMatchObject({ actualBps: 1, status: 'over' })
   })
 
-  it('collects holdings with no group, or a deleted one, in a No group row', () => {
+  it('collects holdings with no group, or a deleted one, in a No group row outside the total', () => {
     const rows = holdingRows(
       [
         holding('a', 'equity', { groupId: 'kept' }),
@@ -138,9 +163,10 @@ describe('allocation', () => {
     )
     const groups = [group('kept', 10000, 0), group('gone', 0, 1, { deletedAt: STAMP })]
     const { rows: mix, total } = allocation(rows, groups)
-    expect(total).toBe(100_00)
+    expect(total).toBe(50_00)
     expect(mix).toHaveLength(2)
-    expect(mix[1]).toMatchObject({ group: null, value: 50_00, actualBps: 5000, targetBps: null })
+    expect(mix[0]).toMatchObject({ actualBps: 10000, status: 'on' })
+    expect(mix[1]).toMatchObject({ group: null, value: 50_00, actualBps: null, targetBps: null })
     expect(mix[1]!.status).toBeNull()
   })
 

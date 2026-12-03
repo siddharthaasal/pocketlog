@@ -248,6 +248,8 @@ export const allocationGroupSchema = z.object({
   target: z.number().int().min(0).max(10000),
   /** Position in the table, smallest first. */
   order: z.number().int().min(0),
+  /** The holding that gets this group's new money in a rebalancing plan; else the biggest. */
+  buyHoldingId: id.optional(),
 })
 
 /** What one holding was worth at the end of a month, and how much had gone in by then. */
