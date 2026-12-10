@@ -79,8 +79,9 @@ export function parseBalancePaise(value: Cell): number | null {
   if (value == null || value === '') return null
   if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) : null
   const raw = value.replace(/[₹,\s]|Rs\.?/gi, '')
-  const owed = /dr$/i.test(raw)
-  const n = Number(raw.replace(/(cr|dr)$/i, ''))
+  // PNB writes "58,861.91 Cr." with a trailing dot.
+  const owed = /dr\.?$/i.test(raw)
+  const n = Number(raw.replace(/(cr|dr)\.?$/i, ''))
   if (!Number.isFinite(n) || raw === '') return null
   return Math.round(n * 100) * (owed ? -1 : 1)
 }
@@ -123,8 +124,9 @@ function findHeader(grid: readonly (readonly Cell[])[]): { row: number; cols: Co
   for (const [row, cells] of grid.entries()) {
     const names = cells.map((c) => text(c).toLowerCase())
     const find = (test: (n: string) => boolean) => names.findIndex(test)
-    const withdrawal = find((n) => n.startsWith('withdrawal') || n === 'debit' || n === 'dr')
-    const deposit = find((n) => n.startsWith('deposit') || n === 'credit' || n === 'cr')
+    // "Withdrawal Amt.", "Debit", "Dr", "Dr Amount" and so on.
+    const withdrawal = find((n) => /^(withdrawal|debit|dr)\b/.test(n))
+    const deposit = find((n) => /^(deposit|credit|cr)\b/.test(n))
     const narration = find((n) => /narration|particulars|description|remarks/.test(n))
     const date = find((n) => /date/.test(n) && !/value/.test(n))
     if (withdrawal >= 0 && deposit >= 0 && narration >= 0 && date >= 0) {
