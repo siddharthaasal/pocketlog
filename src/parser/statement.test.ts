@@ -137,6 +137,59 @@ describe('parseStatementGrid', () => {
     ])
   })
 
+  it('reads the PNB internet banking layout with Dr Amount and Cr Amount columns', () => {
+    const grid = [
+      ['Account Statement for Account Number 1220000100300315'],
+      ['IFSC:', 'PUNB0122000'],
+      ['Statement Period:     01-12-2026    to     10-12-2026'],
+      [
+        'Txn No.',
+        'Txn Date',
+        'Description',
+        '',
+        'Branch Name',
+        'Cheque No.',
+        'Dr Amount',
+        'Cr Amount',
+        'Balance',
+      ],
+      [
+        'U67872884',
+        '10/12/2026',
+        'UPI/DR/634468819744/Bharti A/HDFC/airtel1paytm@hd/',
+        '',
+        '-',
+        '',
+        '488.82',
+        '',
+        '58861.91 Cr.',
+      ],
+      [
+        'S15697788',
+        '06/12/2026',
+        'UPI-REV/634094197005/P2M/q09467752@ybl/SIDDHARTH A',
+        '',
+        '-',
+        '',
+        '',
+        '595.0',
+        '68016.54 Cr.',
+      ],
+      [
+        '2. Computer generated entries shown in the statement of account do not require any authentication',
+      ],
+    ]
+    const r = parseStatementGrid(grid)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.statement.bank).toBe('pnb')
+    expect(r.statement.rows.map((x) => [x.date, x.direction, x.amount])).toEqual([
+      ['2026-12-10', 'out', 48_882],
+      ['2026-12-06', 'in', 59_500],
+    ])
+    expect(r.statement.closing).toEqual({ date: '2026-12-10', balance: 5_886_191 })
+  })
+
   it('gives identical rows distinct, stable keys', () => {
     const row = ['03/11/26', 'UPI-SWIGGY-X-1-UPI', '', '', 166, '', 100]
     const grid = [hdfcGrid[2]!, row, row]
@@ -199,6 +252,8 @@ describe('closing balance', () => {
   it('reads signed and Dr/Cr balances', () => {
     expect(parseBalancePaise('1,234.50 Cr')).toBe(123450)
     expect(parseBalancePaise('1,234.50 Dr')).toBe(-123450)
+    expect(parseBalancePaise('58,861.91 Cr.')).toBe(5886191)
+    expect(parseBalancePaise('20.00 Dr.')).toBe(-2000)
     expect(parseBalancePaise('-20')).toBe(-2000)
     expect(parseBalancePaise('')).toBeNull()
   })
